@@ -1,0 +1,35 @@
+# Compiled paper PDFs and LaTeX build artifacts (PDFs are published as GitHub Release assets)
+paper/*.pdf
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+paper/release_main.tex
+paper/release_main.*
+release/
+
+# Python environments and caches (for future reproduction code)
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Local runtime caches, evaluation scratch outputs, and downloaded checkpoints
+.cache/
+data_cache/
+checkpoints/
+results/
+artifacts_repro/
+*.pt.tmp
+.DS_Store

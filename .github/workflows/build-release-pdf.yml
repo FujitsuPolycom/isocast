@@ -1,0 +1,123 @@
+name: Build Reproducible Release PDF (Draft Immutable Release)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v0.1.0-preprint)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build-and-draft-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify zero compiled PDFs tracked in Git
+        run: |
+          tracked_pdfs=$(git ls-files ':(glob)paper/*.pdf' 'release/*')
+          if [ -n "$tracked_pdfs" ]; then
+            echo "ERROR: Compiled PDFs or release outputs must not be tracked in Git:"
+            echo "$tracked_pdfs"
+            exit 1
+          fi
+
+      # Add Python setup, CPU audit, and pytest steps here once companion Python code is added.
+
+      - name: Install TeX Live and latexmk
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexmk \
+            lmodern \
+            texlive-latex-base \
+            texlive-latex-recommended \
+            texlive-latex-extra \
+            texlive-fonts-recommended \
+            texlive-bibtex-extra \
+            texlive-plain-generic \
+            texlive-science
+
+      - name: Build deterministic release PDF
+        working-directory: paper
+        run: make release-assets VERSION="${{ steps.meta.outputs.tag }}"
+
+      - name: Verify SHA256SUMS.txt digests
+        working-directory: release
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Generate SLSA build provenance attestation for release PDF and checksums
+        id: attest
+        if: github.event.repository.private == false
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/isocast-${{ steps.meta.outputs.tag }}.pdf
+            release/SHA256SUMS.txt
+
+      - name: Compose draft release notes
+        id: notes
+        run: |
+          cat <<EOF > release/RELEASE_NOTES.md
+          ## Isocast Paper Release \`${{ steps.meta.outputs.tag }}\`
+
+          - **Commit SHA:** \`${{ steps.meta.outputs.commit_sha }}\`
+          - **Build Provenance Attestation:** Signed via GitHub Artifact Attestations (\`actions/attest@v4\`) for public repositories.
+          - **Draft Release Notice:** Created as a Draft release for local SHA-256 and provenance verification before publishing under GitHub Immutable Releases.
+
+          ### Verify Release PDF Provenance
+          \`\`\`bash
+          gh attestation verify isocast-${{ steps.meta.outputs.tag }}.pdf --repo ${{ github.repository }}
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+
+          ### SHA-256 Checksums (\`SHA256SUMS.txt\`)
+          \`\`\`text
+          $(cat release/SHA256SUMS.txt)
+          \`\`\`
+          EOF
+
+          if [ -f artifacts/SHA256SUMS.json ]; then
+            cat <<EOF >> release/RELEASE_NOTES.md
+
+          ### Bundled Artifacts Manifest Digest (\`artifacts/SHA256SUMS.json\`)
+          \`\`\`text
+          $(sha256sum artifacts/SHA256SUMS.json)
+          \`\`\`
+          EOF
+          fi
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" \
+            "release/isocast-${{ steps.meta.outputs.tag }}.pdf" \
+            "release/SHA256SUMS.txt" \
+            --draft \
+            --target "${{ steps.meta.outputs.commit_sha }}" \
+            --title "Isocast ${{ steps.meta.outputs.tag }}" \
+            --notes-file release/RELEASE_NOTES.md
