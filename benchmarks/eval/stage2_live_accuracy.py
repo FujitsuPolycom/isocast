@@ -494,7 +494,7 @@ def run_decode_loop(model, tail, T_pre, cache_obj, vocab_size):
 def build_isocast_base(model, bf_cache, q_sb0_map, cfg):
     """Build packed IsoCast base state using exact `get_module_d_rot` & `should_use_stride` matching live decode."""
     H_kv = int(model.config.num_key_value_heads)
-    D = int(getattr(model.config, "head_dim", model.config.hidden_size // model.config.num_attention_heads))
+    D = int(getattr(model.config, "head_dim", None) or (model.config.hidden_size // model.config.num_attention_heads))
     buf_cap = cfg.sink_tokens + cfg.local_exact_tokens + cfg.super_block + 64
     base = {}
     for li, lyr in enumerate(model.model.layers):
@@ -772,7 +772,7 @@ def main():
     ica.prepare_isocast_model(model)
     H_q = int(model.config.num_attention_heads)
     H_kv = int(model.config.num_key_value_heads)
-    D = int(getattr(model.config, "head_dim", model.config.hidden_size // H_q))
+    D = int(getattr(model.config, "head_dim", None) or (model.config.hidden_size // H_q))
 
     tot_needed = sum(L * n for L, n in eval_plan)
     pool = load_disjoint_unseen_pool(tok, start_offset=args.start_offset, needed=tot_needed)

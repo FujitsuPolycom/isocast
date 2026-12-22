@@ -2956,10 +2956,13 @@ __device__ void transform_exact_v3_impl(
     const float* __restrict__ signs_k,
     __nv_bfloat16* __restrict__ k_out,
     __nv_bfloat16* __restrict__ v_out,
+    __nv_bfloat16* __restrict__ k_raw_out,
+    __nv_bfloat16* __restrict__ v_raw_out,
     int H_kv, int T_ex, int stride_m,
     int k_b_str, int k_h_str, int k_t_str,
     int v_b_str, int v_h_str, int v_t_str,
-    int out_tok_stride, int out_tok_off) {
+    int out_tok_stride, int out_tok_off,
+    int raw_tok_stride, int raw_tok_off) {
     const int bh = blockIdx.x;
     const int b = bh / H_kv;
     const int h = bh % H_kv;
@@ -2973,25 +2976,42 @@ __device__ void transform_exact_v3_impl(
     __nv_bfloat16* ko = k_out + ((size_t)bh * out_tok_stride + (size_t)(out_tok_off + t)) * D;
     __nv_bfloat16* vo = v_out + ((size_t)bh * out_tok_stride + (size_t)(out_tok_off + t)) * D;
 
+    if (k_raw_out != nullptr && v_raw_out != nullptr) {
+        const int lane = threadIdx.x & 31;
+        constexpr int VEC2 = D / 64;
+        const uint32_t* ki32 = reinterpret_cast<const uint32_t*>(ki);
+        const uint32_t* vi32 = reinterpret_cast<const uint32_t*>(vi);
+        uint32_t* kr32 = reinterpret_cast<uint32_t*>(
+            k_raw_out + ((size_t)bh * raw_tok_stride + (size_t)(raw_tok_off + t)) * D);
+        uint32_t* vr32 = reinterpret_cast<uint32_t*>(
+            v_raw_out + ((size_t)bh * raw_tok_stride + (size_t)(raw_tok_off + t)) * D);
+        #pragma unroll
+        for (int i = 0; i < VEC2; ++i) {
+            int j = lane + i * 32;
+            kr32[j] = ki32[j];
+            vr32[j] = vi32[j];
+        }
+    }
+
     warp_transform_fwd_to_bf16<D>(ki, signs, sk_ptr, stride_m, ko);
     warp_transform_fwd_to_bf16<D>(vi, signs, nullptr, stride_m, vo);
 }
 
 extern "C" __global__ void transform_exact_v3_d64(
     const __nv_bfloat16* ki, const __nv_bfloat16* vi, const float* sg, const float* sk,
-    __nv_bfloat16* ko, __nv_bfloat16* vo,
-    int H_kv, int T_ex, int sm, int kb, int kh, int kt, int vb, int vh, int vt, int ots, int oto) {
-    transform_exact_v3_impl<64>(ki, vi, sg, sk, ko, vo, H_kv, T_ex, sm, kb, kh, kt, vb, vh, vt, ots, oto);
+    __nv_bfloat16* ko, __nv_bfloat16* vo, __nv_bfloat16* kro, __nv_bfloat16* vro,
+    int H_kv, int T_ex, int sm, int kb, int kh, int kt, int vb, int vh, int vt, int ots, int oto, int rts, int rto) {
+    transform_exact_v3_impl<64>(ki, vi, sg, sk, ko, vo, kro, vro, H_kv, T_ex, sm, kb, kh, kt, vb, vh, vt, ots, oto, rts, rto);
 }
 extern "C" __global__ void transform_exact_v3_d128(
     const __nv_bfloat16* ki, const __nv_bfloat16* vi, const float* sg, const float* sk,
-    __nv_bfloat16* ko, __nv_bfloat16* vo,
-    int H_kv, int T_ex, int sm, int kb, int kh, int kt, int vb, int vh, int vt, int ots, int oto) {
-    transform_exact_v3_impl<128>(ki, vi, sg, sk, ko, vo, H_kv, T_ex, sm, kb, kh, kt, vb, vh, vt, ots, oto);
+    __nv_bfloat16* ko, __nv_bfloat16* vo, __nv_bfloat16* kro, __nv_bfloat16* vro,
+    int H_kv, int T_ex, int sm, int kb, int kh, int kt, int vb, int vh, int vt, int ots, int oto, int rts, int rto) {
+    transform_exact_v3_impl<128>(ki, vi, sg, sk, ko, vo, kro, vro, H_kv, T_ex, sm, kb, kh, kt, vb, vh, vt, ots, oto, rts, rto);
 }
 extern "C" __global__ void transform_exact_v3_d256(
     const __nv_bfloat16* ki, const __nv_bfloat16* vi, const float* sg, const float* sk,
-    __nv_bfloat16* ko, __nv_bfloat16* vo,
-    int H_kv, int T_ex, int sm, int kb, int kh, int kt, int vb, int vh, int vt, int ots, int oto) {
-    transform_exact_v3_impl<256>(ki, vi, sg, sk, ko, vo, H_kv, T_ex, sm, kb, kh, kt, vb, vh, vt, ots, oto);
+    __nv_bfloat16* ko, __nv_bfloat16* vo, __nv_bfloat16* kro, __nv_bfloat16* vro,
+    int H_kv, int T_ex, int sm, int kb, int kh, int kt, int vb, int vh, int vt, int ots, int oto, int rts, int rto) {
+    transform_exact_v3_impl<256>(ki, vi, sg, sk, ko, vo, kro, vro, H_kv, T_ex, sm, kb, kh, kt, vb, vh, vt, ots, oto, rts, rto);
 }

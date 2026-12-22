@@ -2,19 +2,19 @@
 {%
 \sffamily
 \scriptsize
-\setlength{\tabcolsep}{2.4pt}
+\setlength{\tabcolsep}{2.0pt}
 \setlength{\aboverulesep}{0pt}
 \setlength{\belowrulesep}{0pt}
 \setlength{\extrarowheight}{2pt}
 \renewcommand{\arraystretch}{1.16}
-\begin{tabularx}{\textwidth}{cYYYYY}
+\begin{tabularx}{\textwidth}{cYYYYYY}
 \arrayrulecolor{ink}\toprule[0.9pt]
 \rowcolor{cardbg}
-\textbf{Batch} & \textbf{\shortstack{NVFP4 Write 4o6k\\(warm / cold $\mu$s)}} & \textbf{\shortstack{NVFP4 Write 4o6kv\\(warm / cold $\mu$s)}} & \textbf{\shortstack{IsoCast Tail Append\\(warm / cold $\mu$s)}} & \textbf{\shortstack{IsoCast Amortized\\(warm / cold $\mu$s)}} & \textbf{\shortstack{48-Layer Closure Spike:\\Staggered / Simultaneous (ms)}} \\[2pt]
+\rule{0pt}{10pt}\textbf{Batch} & \textbf{\isohead{NVFP4 Write 4o6k\\(warm / cold $\mu$s)}} & \textbf{\isohead{NVFP4 Write 4o6kv\\(warm / cold $\mu$s)}} & \textbf{\isohead{IsoCast Fused\\Append (w / c $\mu$s)}} & \textbf{\isohead{IsoCast Amortized\\(warm / cold $\mu$s)}} & \textbf{\isohead{Layer-Stag.\\1L Spike (ms)}} & \textbf{\isohead{48L Batched Closure:\\1-Req / All-$B$ (ms)}} \\[2pt]
 \arrayrulecolor{rulelight}\midrule[0.5pt]
-$B{=}1$ & 5.09 / 4.10 & 4.99 / 3.84 & 6.53 / 10.02 & 6.98 / 10.49 & 11.59 \\
-$B{=}8$ & 4.96 / 3.84 & 5.06 / 4.10 & 8.32 / 10.24 & 8.79 / 10.74 & 11.59 / 12.19 \\
-$B{=}16$ & 5.06 / 4.10 & 4.99 / 3.84 & 8.13 / 12.29 & 8.66 / 12.85 & 11.59 / 13.75 \\
+$B{=}1$ & 5.09 / 3.84 & 5.06 / 4.10 & 4.86 / 5.89 & 4.88 / 5.91 & 0.24 & 0.46 \\
+$B{=}8$ & 4.96 / 4.10 & 4.99 / 3.87 & 4.83 / 6.14 & 4.96 / 6.27 & 0.25 & 0.46 / 3.14 \\
+$B{=}16$ & 5.15 / 4.10 & 4.96 / 3.84 & 4.90 / 6.14 & 5.14 / 6.39 & 0.28 & 0.46 / 6.08 \\
 \arrayrulecolor{ink}\bottomrule[0.9pt]
 \arrayrulecolor{black}
 \end{tabularx}%

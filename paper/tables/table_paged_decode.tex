@@ -10,7 +10,10 @@
 \begin{tabularx}{\textwidth}{lYYYYYYYYYYY}
 \arrayrulecolor{ink}\toprule[0.9pt]
 \rowcolor{cardbg}
-\textbf{Config} & \textbf{Docs} & \textbf{BF16} & \textbf{FP8-TH} & \textbf{NVFP4} & \textbf{\shortstack{IC\\$\varepsilon{=}0$}} & \textbf{\shortstack{IC\\acc}} & \textbf{\shortstack{IC\\bal}} & \textbf{\shortstack{IC\\fast}} & \textbf{\shortstack{Speedup\\vs.\ NVFP4}} & \textbf{\shortstack{NVFP4\\(GiB)}} & \textbf{\shortstack{IC\\(GiB)}} \\[2pt]
+& & \multicolumn{7}{c}{\textbf{\rule{0pt}{9.5pt}Decode Latency ($\mu$s/layer)}} & & \multicolumn{2}{c}{\textbf{48L Memory (GiB)}} \\
+\arrayrulecolor{rulelight}\cmidrule(lr){3-9}\cmidrule(lr){11-12}
+\rowcolor{cardbg}
+\rule{0pt}{10pt}\textbf{Config} & \textbf{Docs} & \textbf{BF16} & \textbf{FP8-TH} & \textbf{NVFP4} & \textbf{\isohead{IC\\$\varepsilon{=}0$}} & \textbf{\isohead{IC\\acc}} & \textbf{\isohead{IC\\bal}} & \textbf{\isohead{IC\\fast}} & \textbf{\isohead{Speedup\\vs.\ NVFP4}} & \textbf{NVFP4} & \textbf{IC} \\[2pt]
 \arrayrulecolor{rulelight}\midrule[0.5pt]
 8K, $B{=}1$ & 1 & 21.7 & 20.5 & 15.9 & 24.9 & 24.6 & \textbf{24.6} & 24.5 & 0.65$\times$ & 0.2 & 0.3 \\
 8K, $B{=}8$ & 8 & 93.7 & 57.6 & 43.0 & 67.5 & 59.9 & \textbf{53.2} & 50.8 & 0.81$\times$ & 1.6 & 2.7 \\

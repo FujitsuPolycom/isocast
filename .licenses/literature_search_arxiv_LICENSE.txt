@@ -1,0 +1,2 @@
+Notice: This workspace used the literature-search-arxiv skill. Please check the arXiv API Terms of Use at https://info.arxiv.org/help/api/index.html and always check the license of retrieved papers for any restrictions.
+Timestamp: 2026-12-22T16:28:00Z

@@ -16,7 +16,7 @@ Training-free martingale posterior KV-cache compression and adaptive four-tier p
 | [paged_isocast_engine.py](paged_isocast_engine.py) | Production paged KV pool, prefix page sharing, chunked prefill, and incremental decode engine |
 | [test_isocast_reference.py](test_isocast_reference.py) | FP8 codebook, byte-accounting, streaming closure, and adversarial stress tests |
 | [test_paged_production.py](test_paged_production.py) | Paged CUDA engine parity, multi-turn chunked prefill, prefix sharing, and CUDA-graph tests |
-| [benchmarks/eval/](benchmarks/eval/) | End-to-end 6-stage Qwen3-30B-A3B evaluation suite (prefill TTFT, 48-layer live accuracy, interleaved paged decode, ablations/occupancy/baselines, free-running NIAH) |
+| [benchmarks/eval/](benchmarks/eval/) | End-to-end 8-stage evaluation suite (prefill TTFT, multi-layer live accuracy, interleaved paged decode, ablations/occupancy/baselines, free-running NIAH, full-model E2E serving throughput, and extended RULER tasks) |
 | [results/](results/) | Committed raw JSON benchmark outputs (`2200 MHz` primary + `2800 MHz` sensitivity) |
 | [scripts/populate_paper_metrics.py](scripts/populate_paper_metrics.py), [scripts/plot_latest_results.py](scripts/plot_latest_results.py) | Deterministic LaTeX table and figure generators reading directly from `results/*.json` |
 | [paper/](paper/) | LaTeX manuscript (`main.tex`), `references.bib`, `Makefile`, generated `tables/*.tex` and `figures/*.png` |
@@ -49,7 +49,7 @@ python test_paged_production.py
 
 ## Reproducing Paper Tables, Figures, and PDF (No GPU Required)
 
-All 11 data tables under `paper/tables/` and all 13 figures under `paper/figures/` regenerate deterministically from the committed raw JSON files in [results/](results/):
+All 29 data tables under `paper/tables/` and all 18 figures under `paper/figures/` (spanning Qwen3-30B-A3B, Llama-3.1-8B-Instruct, and Mistral-7B-Instruct-v0.3, including single-GPU full-model E2E serving throughput and extended RULER tasks) regenerate deterministically from the committed raw JSON files in [results/](results/):
 
 ```bash
 python scripts/populate_paper_metrics.py --primary-clock 2200 --out-tex-dir paper/tables

@@ -311,10 +311,13 @@ void launch_transform_exact_v3(
     c10::optional<torch::Tensor> signs_k,
     torch::Tensor k_out,
     torch::Tensor v_out,
+    c10::optional<torch::Tensor> k_raw_out,
+    c10::optional<torch::Tensor> v_raw_out,
     int B, int H_kv, int T_ex, int D, int stride_m,
     int k_b_str, int k_h_str, int k_t_str,
     int v_b_str, int v_h_str, int v_t_str,
     int out_tok_stride, int out_tok_off,
+    int raw_tok_stride, int raw_tok_off,
     int64_t stream_ptr) {
     if (T_ex <= 0) return;
     int dev = k_in.get_device();
@@ -327,13 +330,17 @@ void launch_transform_exact_v3(
     void* p_sk = (signs_k.has_value() && signs_k->defined()) ? signs_k->data_ptr() : nullptr;
     void* p_ko = k_out.data_ptr();
     void* p_vo = v_out.data_ptr();
+    void* p_kro = (k_raw_out.has_value() && k_raw_out->defined()) ? k_raw_out->data_ptr() : nullptr;
+    void* p_vro = (v_raw_out.has_value() && v_raw_out->defined()) ? v_raw_out->data_ptr() : nullptr;
+    TORCH_CHECK((p_kro != nullptr) == (p_vro != nullptr),
+                "launch_transform_exact_v3: k_raw_out and v_raw_out must be both provided or both null");
     std::string nm = (D == 64) ? "transform_exact_v3_d64" : ((D == 128) ? "transform_exact_v3_d128" : "transform_exact_v3_d256");
     CUfunction fn = get_fn(dev, nm);
     void* args[] = {
-        &p_ki, &p_vi, &p_sg, &p_sk, &p_ko, &p_vo,
+        &p_ki, &p_vi, &p_sg, &p_sk, &p_ko, &p_vo, &p_kro, &p_vro,
         &H_kv, &T_ex, &stride_m,
         &k_b_str, &k_h_str, &k_t_str, &v_b_str, &v_h_str, &v_t_str,
-        &out_tok_stride, &out_tok_off
+        &out_tok_stride, &out_tok_off, &raw_tok_stride, &raw_tok_off
     };
     g_drv.check(
         g_drv.launchKernel(fn, (unsigned int)BH, (unsigned int)grid_y, 1, 128, 1, 1, 0, stream, args, nullptr),

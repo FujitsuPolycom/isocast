@@ -1,0 +1,2301 @@
+{
+  "model": "meta-llama/Llama-3.1-8B-Instruct",
+  "seed": 2026,
+  "max_gen": 128,
+  "summary": [
+    {
+      "L": 32768,
+      "task": "vt",
+      "n_trials": 6,
+      "n_items": 30,
+      "methods": {
+        "bf16": {
+          "hits": 27,
+          "total": 30,
+          "recall_pct": 90.0
+        },
+        "fp8_th": {
+          "hits": 26,
+          "total": 30,
+          "recall_pct": 86.66666666666667
+        },
+        "nvfp4_4o6k": {
+          "hits": 26,
+          "total": 30,
+          "recall_pct": 86.66666666666667
+        },
+        "mw_nvfp4_4o6k": {
+          "hits": 24,
+          "total": 30,
+          "recall_pct": 80.0
+        },
+        "ic_bal": {
+          "hits": 25,
+          "total": 30,
+          "recall_pct": 83.33333333333333
+        },
+        "ic_fast": {
+          "hits": 25,
+          "total": 30,
+          "recall_pct": 83.33333333333333
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "cwe",
+      "n_trials": 6,
+      "n_items": 60,
+      "methods": {
+        "bf16": {
+          "hits": 50,
+          "total": 60,
+          "recall_pct": 83.33333333333333
+        },
+        "fp8_th": {
+          "hits": 50,
+          "total": 60,
+          "recall_pct": 83.33333333333333
+        },
+        "nvfp4_4o6k": {
+          "hits": 49,
+          "total": 60,
+          "recall_pct": 81.66666666666667
+        },
+        "mw_nvfp4_4o6k": {
+          "hits": 40,
+          "total": 60,
+          "recall_pct": 66.66666666666667
+        },
+        "ic_bal": {
+          "hits": 50,
+          "total": 60,
+          "recall_pct": 83.33333333333333
+        },
+        "ic_fast": {
+          "hits": 50,
+          "total": 60,
+          "recall_pct": 83.33333333333333
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mk",
+      "n_trials": 6,
+      "n_items": 6,
+      "methods": {
+        "bf16": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "fp8_th": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "ic_bal": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "ic_fast": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "vt",
+      "n_trials": 6,
+      "n_items": 30,
+      "methods": {
+        "bf16": {
+          "hits": 30,
+          "total": 30,
+          "recall_pct": 100.0
+        },
+        "fp8_th": {
+          "hits": 30,
+          "total": 30,
+          "recall_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "hits": 30,
+          "total": 30,
+          "recall_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "hits": 30,
+          "total": 30,
+          "recall_pct": 100.0
+        },
+        "ic_bal": {
+          "hits": 30,
+          "total": 30,
+          "recall_pct": 100.0
+        },
+        "ic_fast": {
+          "hits": 30,
+          "total": 30,
+          "recall_pct": 100.0
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "cwe",
+      "n_trials": 6,
+      "n_items": 60,
+      "methods": {
+        "bf16": {
+          "hits": 39,
+          "total": 60,
+          "recall_pct": 65.0
+        },
+        "fp8_th": {
+          "hits": 29,
+          "total": 60,
+          "recall_pct": 48.333333333333336
+        },
+        "nvfp4_4o6k": {
+          "hits": 19,
+          "total": 60,
+          "recall_pct": 31.666666666666668
+        },
+        "mw_nvfp4_4o6k": {
+          "hits": 39,
+          "total": 60,
+          "recall_pct": 65.0
+        },
+        "ic_bal": {
+          "hits": 39,
+          "total": 60,
+          "recall_pct": 65.0
+        },
+        "ic_fast": {
+          "hits": 39,
+          "total": 60,
+          "recall_pct": 65.0
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mk",
+      "n_trials": 6,
+      "n_items": 6,
+      "methods": {
+        "bf16": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "fp8_th": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "ic_bal": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        },
+        "ic_fast": {
+          "hits": 6,
+          "total": 6,
+          "recall_pct": 100.0
+        }
+      }
+    }
+  ],
+  "trials": [
+    {
+      "L": 32768,
+      "task": "vt",
+      "trial": 0,
+      "far_end": 32260,
+      "expected": [
+        "CNNWC",
+        "FQPUP",
+        "TUUQF",
+        "QCVLV",
+        "SSFGZ"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "CNNWC, VAR CNNWC, VAR FQPUP, VAR TUUQF, VAR QCVLV",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "fp8_th": {
+          "text": "CNNWC, VAR CNNWC, VAR FQPUP, VAR TUUQF, VAR QCVLV",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "CNNWC, VAR CNNWC, VAR FQPUP, VAR TUUQF, VAR QCVLV",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "CNNWC, VAR CNNWC, VAR FQPUP, VAR TUUQF, VAR QCVLV",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "CNNWC, VAR CNNWC, VAR FQPUP, VAR TUUQF, VAR QCVLV",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "ic_fast": {
+          "text": "CNNWC, VAR CNNWC, VAR FQPUP, VAR TUUQF, VAR QCVLV",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "vt",
+      "trial": 1,
+      "far_end": 32260,
+      "expected": [
+        "VZNBJ",
+        "PHLXS",
+        "PATJL",
+        "KQMCN",
+        "UQMYG"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "VZNBJ, PHLXS, PATJL, KQMCN, UQMYG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "VZNBJ, PHLXS, PATJL, KQMCN, UQMYG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "VZNBJ, PHLXS, PATJL, KQMCN, UQMYG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "VZNBJ, PHLXS, PATJL, KQMCN, UQMYG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "VZNBJ, PHLXS, PATJL, KQMCN, UQMYG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "VZNBJ, PHLXS, PATJL, KQMCN, UQMYG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "vt",
+      "trial": 2,
+      "far_end": 32260,
+      "expected": [
+        "PZNVP",
+        "UVZNS",
+        "TLDXW",
+        "CSSTZ",
+        "ZGKZP"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "VAR PZNVP = 94785, VAR UVZNS = PZNVP, VAR TLDXW = UVZNS, VAR CSSTZ = TLDXW, VAR ZGKZP = CSSTZ",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "VAR PZNVP = 94785, VAR UVZNS = PZNVP, VAR TLDXW = UVZNS, VAR CSSTZ = TLDXW, VAR ZGKZP = CSSTZ",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "VAR PZNVP = 94785\nVAR UVZNS = PZNVP\nVAR TLDXW = UVZNS\nVAR CSSTZ = TLDXW\nVAR ZGKZP = CSSTZ",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "VAR PZNVP = 94785, VAR UVZNS = PZNVP, VAR TLDXW = UVZNS, VAR CSSTZ = TLDXW, VAR ZGKZP = CSSTZ",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "VAR PZNVP = 94785, VAR UVZNS = 94785, VAR TLDXW = 94785, VAR CSSTZ = 94785, VAR ZGKZP = 94785",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "VAR PZNVP = 94785\nVAR UVZNS = PZNVP\nVAR TLDXW = UVZNS\nVAR CSSTZ = TLDXW\nVAR ZGKZP = CSSTZ",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "vt",
+      "trial": 3,
+      "far_end": 32260,
+      "expected": [
+        "NMXLH",
+        "GARQL",
+        "NMYGM",
+        "NVVPX",
+        "VHYCS"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "NMXLH, GARQL, NVVPX, VHYCS",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "fp8_th": {
+          "text": "NMXLH, GARQL, NVVPX, VHYCS",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "NMXLH, GARQL, NVVPX, VHYCS",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "NMXLH, GARQL, NVVPX, VHYCS",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "NMXLH, GARQL, NVVPX, VHYCS, NMYGM",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "NMXLH, GARQL, NVVPX, VHYCS, NMYGM",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "vt",
+      "trial": 4,
+      "far_end": 32260,
+      "expected": [
+        "GYELT",
+        "YRXJE",
+        "WDXCL",
+        "PWQEC",
+        "BPGUJ"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "GYELT, YRXJE, PWQEC, BPGUJ, VAR",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "fp8_th": {
+          "text": "GYELT, YRXJE, PWQEC, BPGUJ, VAR",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "GYELT, YRXJE, PWQEC, BPGUJ, VAR",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "GYELT, YRXJE, PWQEC, BPGUJ, VAR",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "GYELT, YRXJE, PWQEC, BPGUJ, VAR",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "ic_fast": {
+          "text": "GYELT, YRXJE, PWQEC, BPGUJ, VAR",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "vt",
+      "trial": 5,
+      "far_end": 32260,
+      "expected": [
+        "HPUYM",
+        "TDFQY",
+        "XNCSY",
+        "UXHKV",
+        "NEACX"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "HPUYM, UXHKV, NEACX, XNCSY, TDFQY",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "HPUYM, TDFQY, UXHKV, NEACX, VAR HPUYM",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "HPUYM, UXHKV, UXHKV, UXHKV, UXHKV",
+          "n_hit": 2,
+          "n_tot": 5,
+          "recall": 0.4,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "HPUYM, TDFQY, UXHKV, NEACX, VAR HPUYM",
+          "n_hit": 4,
+          "n_tot": 5,
+          "recall": 0.8,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "HPUYM, UXHKV, UXHKV, UXHKV, UXHKV",
+          "n_hit": 2,
+          "n_tot": 5,
+          "recall": 0.4,
+          "exact_all": false
+        },
+        "ic_fast": {
+          "text": "HPUYM, UXHKV, UXHKV, UXHKV, UXHKV",
+          "n_hit": 2,
+          "n_tot": 5,
+          "recall": 0.4,
+          "exact_all": false
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "cwe",
+      "trial": 0,
+      "far_end": 32260,
+      "expected": [
+        "toast",
+        "garnet",
+        "plume",
+        "indigo",
+        "berry",
+        "meadow",
+        "tunic",
+        "clover",
+        "robin",
+        "banyan"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "banyan, plume, tunic, toast, garnet, indigo, clover, meadow, robin, berry",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "tunic, plume, garnet, clover, indigo, banyan, robin, meadow, toast, berry",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "tunic, plume, garnet, indigo, banyan, toast, clover, meadow, robin, berry",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "tunic, plume, banyan, toast, garnet, indigo, clover, meadow, robin, berry",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "tunic, plume, garnet, banyan, toast, berry, meadow, clover, indigo, robin",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "tunic, plume, banyan, clover, indigo, garnet, toast, meadow, robin, berry",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "cwe",
+      "trial": 1,
+      "far_end": 32260,
+      "expected": [
+        "goblet",
+        "jelly",
+        "needle",
+        "willow",
+        "quokka",
+        "velvet",
+        "dowel",
+        "dahlia",
+        "plume",
+        "jackal"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "dahlia, willow, quokka, jackal, velvet, needle, jelly, plume, dowel, goblet",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "dahlia, willow, quokka, jackal, velvet, needle, jelly, dowel, plume, goblet",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "dahlia, willow, quokka, jackal, velvet, needle, jelly, goblet, plume, dowel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "dahlia, willow, jackal, plume, velvet, needle, quokka, goblet, jelly, dowel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "dahlia, willow, quokka, jackal, velvet, needle, jelly, plume, dowel, goblet",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "dahlia, quokka, jackal, willow, velvet, needle, jelly, plume, dowel, goblet",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "cwe",
+      "trial": 2,
+      "far_end": 32260,
+      "expected": [
+        "newt",
+        "jacket",
+        "meadow",
+        "weasel",
+        "coral",
+        "kelp",
+        "earwig",
+        "oatmeal",
+        "apron",
+        "velvet"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "kelp, velvet, newt, apron, jacket, coral, oatmeal, earwig, weasel, meadow",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "kelp, velvet, newt, apron, jacket, coral, oatmeal, earwig, weasel, meadow",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "kelp, velvet, newt, apron, jacket, coral, earwig, oatmeal, meadow, weasel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "kelp, velvet, newt, apron, jacket, coral, earwig, oatmeal, meadow, weasel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "cwe",
+      "trial": 3,
+      "far_end": 32260,
+      "expected": [
+        "reed",
+        "chisel",
+        "tunic",
+        "raisin",
+        "panda",
+        "quince",
+        "gavel",
+        "oriole",
+        "khaki",
+        "falcon"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "fp8_th": {
+          "text": "1,000, 500, 200, 100, 800, 400, 600, 700, 900, 300",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000, 1,000",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "1. khaki, 2. reed, 3. tunic, 4. gavel, 5. falcon, 6. quince, 7. raisin, 8. panda, 9. chisel, 10. oriole",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "1,000, 500, 200, 100, 800, 400, 600, 700, 900, 300",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_fast": {
+          "text": "1,000, 500, 200, 100, 800, 400, 600, 700, 900, 300",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "cwe",
+      "trial": 4,
+      "far_end": 32260,
+      "expected": [
+        "kimono",
+        "kefir",
+        "ribbon",
+        "hutch",
+        "beacon",
+        "cobalt",
+        "rivet",
+        "jersey",
+        "wafer",
+        "iguana"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "jersey, kimono, kefir, ribbon, iguana, wafer, cobalt, rivet, beacon, hutch",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "jersey, kimono, ribbon, kefir, iguana, wafer, cobalt, rivet, beacon, hutch",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "jersey, kimono, ribbon, kefir, iguana, wafer, cobalt, rivet, beacon, hutch",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "jersey, kimono, kefir, iguana, ribbon, cobalt, wafer, hutch, beacon, river",
+          "n_hit": 9,
+          "n_tot": 10,
+          "recall": 0.9,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "jersey, kimono, ribbon, kefir, iguana, wafer, cobalt, rivet, beacon, hutch",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "jersey, kimono, kefir, ribbon, iguana, wafer, cobalt, rivet, beacon, hutch",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "cwe",
+      "trial": 5,
+      "far_end": 32260,
+      "expected": [
+        "lizard",
+        "knoll",
+        "ferret",
+        "cobalt",
+        "marble",
+        "berry",
+        "temple",
+        "salmon",
+        "orchard",
+        "narwhal"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "narwhal, marble, cobalt, lizard, temple, salmon, ferret, berry, knoll, orchard",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "narwhal, cobalt, marble, lizard, temple, salmon, ferret, berry, knoll, orchard",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "narwhal, cobalt, marble, lizard, temple, salmon, ferret, berry, knoll, orchard",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "I'm unable to provide the 10 most common words from the given text as it is a large document and I am a text-based model with a limited response size. However, I can provide the 10 most common words from the given word lists. \n\nAfter analyz",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "narwhal, marble, cobalt, lizard, temple, salmon, ferret, berry, knoll, orchard",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "narwhal, marble, cobalt, lizard, temple, salmon, ferret, berry, knoll, orchard",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mk",
+      "trial": 0,
+      "far_end": 32260,
+      "expected": [
+        "7476081"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "7476081",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "7476081",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "7476081",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "7476081",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "7476081",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "7476081",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mk",
+      "trial": 1,
+      "far_end": 32260,
+      "expected": [
+        "9329908"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "9329908",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9329908",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9329908",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9329908",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9329908",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9329908",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mk",
+      "trial": 2,
+      "far_end": 32260,
+      "expected": [
+        "5940307"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "5940307",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "5940307",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "5940307",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5940307",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "5940307",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "5940307",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mk",
+      "trial": 3,
+      "far_end": 32260,
+      "expected": [
+        "8570379"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "8570379",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "8570379",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "8570379",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "8570379",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "8570379",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "8570379",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mk",
+      "trial": 4,
+      "far_end": 32260,
+      "expected": [
+        "7013096"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "7013096",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "7013096",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "7013096",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "7013096",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "7013096",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "7013096",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mk",
+      "trial": 5,
+      "far_end": 32260,
+      "expected": [
+        "9022396"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "9022396",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9022396",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9022396",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9022396",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9022396",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9022396",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "vt",
+      "trial": 0,
+      "far_end": 65028,
+      "expected": [
+        "UGUBX",
+        "UVSXT",
+        "XWTEA",
+        "NXMCA",
+        "VKUTT"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "UGUBX, VKUTT, UVSXT, XWTEA, NXMCA",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "UGUBX, VKUTT, UVSXT, XWTEA, NXMCA",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "UGUBX, VKUTT, UVSXT, XWTEA, NXMCA",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "UGUBX, VKUTT, XWTEA, NXMCA, UVSXT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "UGUBX, VKUTT, XWTEA, NXMCA, UVSXT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "UGUBX, VKUTT, XWTEA, NXMCA, UVSXT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "vt",
+      "trial": 1,
+      "far_end": 65028,
+      "expected": [
+        "CUWDW",
+        "FMYJC",
+        "HNYWU",
+        "HWGTJ",
+        "QGGTG"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "VAR CUWDW, VAR FMYJC, VAR HNYWU, VAR HWGTJ, VAR QGGTG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "VAR CUWDW = 12635, VAR FMYJC = CUWDW, VAR HNYWU = FMYJC, VAR HWGTJ = HNYWU, VAR QGGTG = HWGTJ",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "VAR CUWDW, VAR FMYJC, VAR HNYWU, VAR HWGTJ, VAR QGGTG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "VAR CUWDW, VAR FMYJC, VAR HNYWU, VAR HWGTJ, VAR QGGTG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "VAR CUWDW, VAR FMYJC, VAR HNYWU, VAR HWGTJ, VAR QGGTG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "VAR CUWDW, VAR FMYJC, VAR HNYWU, VAR HWGTJ, VAR QGGTG",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "vt",
+      "trial": 2,
+      "far_end": 65028,
+      "expected": [
+        "VAAND",
+        "UDZGD",
+        "GZPFX",
+        "BEJJP",
+        "RSNTE"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "VAR VAAND, VAR UDZGD, VAR GZPFX, VAR BEJJP, VAR RSNTE",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "VAR VAAND, VAR UDZGD, VAR GZPFX, VAR BEJJP, VAR RSNTE",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "VAR VAAND, VAR UDZGD, VAR GZPFX, VAR BEJJP, VAR RSNTE",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "VAR VAAND, VAR UDZGD, VAR GZPFX, VAR BEJJP, VAR RSNTE",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "VAR VAAND, VAR UDZGD, VAR GZPFX, VAR BEJJP, VAR RSNTE",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "VAR VAAND, VAR UDZGD, VAR GZPFX, VAR BEJJP, VAR RSNTE",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "vt",
+      "trial": 3,
+      "far_end": 65028,
+      "expected": [
+        "XMMLD",
+        "CAJWA",
+        "ZFAQX",
+        "VBARF",
+        "VBCTS"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "VAR XMMLD, VAR CAJWA, VAR ZFAQX, VAR VBARF, VAR VBCTS",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "VAR XMMLD, VAR CAJWA, VAR ZFAQX, VAR VBARF, VAR VBCTS",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "VAR XMMLD, VAR CAJWA, VAR VBARF, VAR VBCTS, VAR ZFAQX",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "VAR XMMLD, VAR CAJWA, VAR VBARF, VAR VBCTS, VAR ZFAQX",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "VAR XMMLD, VAR CAJWA, VAR ZFAQX, VAR VBARF, VAR VBCTS",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "VAR XMMLD, VAR CAJWA, VAR ZFAQX, VAR VBARF, VAR VBCTS",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "vt",
+      "trial": 4,
+      "far_end": 65028,
+      "expected": [
+        "XXFRQ",
+        "XQMFR",
+        "PKMVL",
+        "TXSGK",
+        "DDKAW"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "VAR XXFRQ = 10739, VAR XQMFR = XXFRQ, VAR PKMVL = XQMFR, VAR TXSGK = PKMVL, VAR DDKAW = TXSGK",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "VAR XXFRQ = 10739, VAR XQMFR = XXFRQ, VAR PKMVL = XQMFR, VAR TXSGK = PKMVL, VAR DDKAW = TXSGK",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "VAR XXFRQ = 10739, VAR XQMFR = XXFRQ, VAR PKMVL = XQMFR, VAR TXSGK = PKMVL, VAR DDKAW = TXSGK",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "VAR XXFRQ = 10739, VAR XQMFR = XXFRQ, VAR PKMVL = XQMFR, VAR TXSGK = PKMVL, VAR DDKAW = TXSGK",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "VAR XXFRQ = 10739, VAR XQMFR = XXFRQ, VAR PKMVL = XQMFR, VAR TXSGK = PKMVL, VAR DDKAW = TXSGK",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "VAR XXFRQ = 10739, VAR XQMFR = XXFRQ, VAR PKMVL = XQMFR, VAR TXSGK = PKMVL, VAR DDKAW = TXSGK",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "vt",
+      "trial": 5,
+      "far_end": 65028,
+      "expected": [
+        "LZTHZ",
+        "MUZWP",
+        "XUDEQ",
+        "QNKUE",
+        "BQKDT"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "VAR LZTHZ, VAR MUZWP, VAR XUDEQ, VAR QNKUE, VAR BQKDT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "VAR LZTHZ, VAR MUZWP, VAR XUDEQ, VAR QNKUE, VAR BQKDT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "VAR LZTHZ, VAR MUZWP, VAR XUDEQ, VAR QNKUE, VAR BQKDT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "VAR LZTHZ = 85922, VAR MUZWP = LZTHZ, VAR XUDEQ = MUZWP, VAR QNKUE = XUDEQ, VAR BQKDT = QNKUE",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "VAR LZTHZ, VAR MUZWP, VAR XUDEQ, VAR QNKUE, VAR BQKDT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "VAR LZTHZ, VAR MUZWP, VAR XUDEQ, VAR QNKUE, VAR BQKDT",
+          "n_hit": 5,
+          "n_tot": 5,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "cwe",
+      "trial": 0,
+      "far_end": 65028,
+      "expected": [
+        "urchin",
+        "linen",
+        "peach",
+        "badger",
+        "glove",
+        "ermine",
+        "zephyr",
+        "vanilla",
+        "dahlia",
+        "bridge"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "zephyr, linen, ermine, glove, peach, dahlia, urchin, bridge, vanilla, badger",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "I'm not able to provide the 10 most common words among the numbered words in the text above as the text is too long and contains multiple numbered word lists. However, I can help you identify the 10 most common words among the entire text, ",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "zephyr, linen, dahlia, ermine, peach, glove, vanilla, urchin, bridge, badger",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "I'm not able to provide the 10 most common words among the numbered words in the text above as the text is too long and contains many numbered words. However, I can suggest a way to find the answer. You can copy the text and use a text anal",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "zephyr, linen, ermine, peach, glove, dahlia, urchin, bridge, vanilla, badger",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "zephyr, linen, ermine, peach, glove, dahlia, urchin, bridge, vanilla, badger",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "cwe",
+      "trial": 1,
+      "far_end": 65028,
+      "expected": [
+        "kettle",
+        "apron",
+        "laurel",
+        "river",
+        "donkey",
+        "garden",
+        "gavel",
+        "jigsaw",
+        "niche",
+        "kimono"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "donkey, kimono, garden, river, gavel, apron, niche, jigsaw, kettle, laurel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "donkey, kimono, garden, river, gavel, apron, niche, jigsaw, kettle, laurel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "donkey, kimono, garden, river, gavel, apron, niche, jigsaw, kettle, laurel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "kimono, garden, river, niche, jigsaw, apron, kettle, donkey, gavel, laurel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "donkey, kimono, garden, river, gavel, apron, niche, jigsaw, kettle, laurel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "donkey, kimono, garden, river, gavel, apron, niche, jigsaw, kettle, laurel",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "cwe",
+      "trial": 2,
+      "far_end": 65028,
+      "expected": [
+        "kefir",
+        "raptor",
+        "mink",
+        "mallet",
+        "walnut",
+        "nozzle",
+        "river",
+        "yearn",
+        "quartz",
+        "poppy"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "river, yearn, kefir, mink, quartz, walnut, raptor, valley, nozzle, poppy",
+          "n_hit": 9,
+          "n_tot": 10,
+          "recall": 0.9,
+          "exact_all": false
+        },
+        "fp8_th": {
+          "text": "river, yearn, kefir, mink, quartz, walnut, raptor, valley, nozzle, poppy",
+          "n_hit": 9,
+          "n_tot": 10,
+          "recall": 0.9,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "river, yearn, kefir, mink, quartz, walnut, raptor, valley, nozzle, poppy",
+          "n_hit": 9,
+          "n_tot": 10,
+          "recall": 0.9,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "river, yearn, kefir, mink, quartz, walnut, raptor, valley, nozzle, poppy",
+          "n_hit": 9,
+          "n_tot": 10,
+          "recall": 0.9,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "river, yearn, kefir, mink, quartz, walnut, raptor, valley, nozzle, poppy",
+          "n_hit": 9,
+          "n_tot": 10,
+          "recall": 0.9,
+          "exact_all": false
+        },
+        "ic_fast": {
+          "text": "river, yearn, kefir, mink, quartz, walnut, raptor, valley, nozzle, poppy",
+          "n_hit": 9,
+          "n_tot": 10,
+          "recall": 0.9,
+          "exact_all": false
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "cwe",
+      "trial": 3,
+      "far_end": 65028,
+      "expected": [
+        "umber",
+        "earwig",
+        "orange",
+        "coral",
+        "oriole",
+        "lizard",
+        "saffron",
+        "dough",
+        "brooch",
+        "yarrow"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "fp8_th": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_fast": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "cwe",
+      "trial": 4,
+      "far_end": 65028,
+      "expected": [
+        "pulley",
+        "berry",
+        "zest",
+        "nozzle",
+        "quiver",
+        "basil",
+        "redwood",
+        "wasp",
+        "ivory",
+        "radish"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "1,000, 20, 40, 50, 100, 200, 300, 400, 500, 600",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "fp8_th": {
+          "text": "1,000, 20, 40, 50, 100, 200, 300, 400, 500, 600",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "1,000, 20, 40, 10, 32, 55, 20, 10, 32, 20",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "1,000, 20, 40, 50, 100, 200, 300, 400, 500, 600",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_fast": {
+          "text": "1,000, 20, 40, 50, 100, 200, 300, 400, 500, 600",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "cwe",
+      "trial": 5,
+      "far_end": 65028,
+      "expected": [
+        "summit",
+        "beret",
+        "valley",
+        "maple",
+        "flax",
+        "prairie",
+        "dingo",
+        "yearn",
+        "kernel",
+        "reed"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "flax, yearn, dingo, reed, valley, beret, maple, prairie, kernel, summit",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "flax, yearn, dingo, valley, reed, beret, kernel, maple, prairie, summit",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "flax, yearn, dingo, reed, valley, beret, maple, kernel, prairie, summit",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+          "n_hit": 0,
+          "n_tot": 10,
+          "recall": 0.0,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "flax, yearn, dingo, valley, reed, beret, kernel, maple, prairie, summit",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "flax, yearn, dingo, valley, reed, beret, kernel, maple, prairie, summit",
+          "n_hit": 10,
+          "n_tot": 10,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mk",
+      "trial": 0,
+      "far_end": 65028,
+      "expected": [
+        "3522079"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "3522079",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "3522079",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "3522079",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "3522079",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "3522079",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "3522079",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mk",
+      "trial": 1,
+      "far_end": 65028,
+      "expected": [
+        "3291166"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "3291166",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "3291166",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "3291166",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "3291166",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "3291166",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "3291166",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mk",
+      "trial": 2,
+      "far_end": 65028,
+      "expected": [
+        "4621508"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "4621508",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "4621508",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "4621508",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "4621508",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "4621508",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "4621508",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mk",
+      "trial": 3,
+      "far_end": 65028,
+      "expected": [
+        "7846714"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "7846714",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "7846714",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "7846714",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "7846714",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "7846714",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "7846714",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mk",
+      "trial": 4,
+      "far_end": 65028,
+      "expected": [
+        "3451914"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "3451914",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "3451914",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "3451914",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "3451914",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "3451914",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "3451914",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mk",
+      "trial": 5,
+      "far_end": 65028,
+      "expected": [
+        "5556077"
+      ],
+      "methods": {
+        "bf16": {
+          "text": "5556077",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "5556077",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "5556077",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5556077",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "5556077",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "5556077",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    }
+  ]
+}

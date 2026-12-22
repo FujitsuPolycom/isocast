@@ -1,0 +1,1989 @@
+{
+  "model": "meta-llama/Llama-3.1-8B-Instruct",
+  "seed": 2026,
+  "max_gen": 96,
+  "summary": [
+    {
+      "L": 32768,
+      "task": "niah_s",
+      "n_trials": 5,
+      "n_needles": 5,
+      "methods": {
+        "bf16": {
+          "label": "BF16 Exact",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "fp8_th": {
+          "label": "FI-FP8-TH",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "label": "b12x NVFP4-4k",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "label": "MW-NVFP4-4k*",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_bal": {
+          "label": "IsoCast bal",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_fast": {
+          "label": "IsoCast fast",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mv",
+      "n_trials": 5,
+      "n_needles": 20,
+      "methods": {
+        "bf16": {
+          "label": "BF16 Exact",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "fp8_th": {
+          "label": "FI-FP8-TH",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "label": "b12x NVFP4-4k",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "label": "MW-NVFP4-4k*",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_bal": {
+          "label": "IsoCast bal",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_fast": {
+          "label": "IsoCast fast",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_s",
+      "n_trials": 5,
+      "n_needles": 5,
+      "methods": {
+        "bf16": {
+          "label": "BF16 Exact",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "fp8_th": {
+          "label": "FI-FP8-TH",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "label": "b12x NVFP4-4k",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "label": "MW-NVFP4-4k*",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_bal": {
+          "label": "IsoCast bal",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_fast": {
+          "label": "IsoCast fast",
+          "hits": 5,
+          "total": 5,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mv",
+      "n_trials": 5,
+      "n_needles": 20,
+      "methods": {
+        "bf16": {
+          "label": "BF16 Exact",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "fp8_th": {
+          "label": "FI-FP8-TH",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "label": "b12x NVFP4-4k",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "label": "MW-NVFP4-4k*",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_bal": {
+          "label": "IsoCast bal",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_fast": {
+          "label": "IsoCast fast",
+          "hits": 20,
+          "total": 20,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_s",
+      "n_trials": 4,
+      "n_needles": 4,
+      "methods": {
+        "bf16": {
+          "label": "BF16 Exact",
+          "hits": 4,
+          "total": 4,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "fp8_th": {
+          "label": "FI-FP8-TH",
+          "hits": 4,
+          "total": 4,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "label": "b12x NVFP4-4k",
+          "hits": 4,
+          "total": 4,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "mw_nvfp4_4o6k": {
+          "label": "MW-NVFP4-4k*",
+          "hits": 4,
+          "total": 4,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_bal": {
+          "label": "IsoCast bal",
+          "hits": 4,
+          "total": 4,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_fast": {
+          "label": "IsoCast fast",
+          "hits": 4,
+          "total": 4,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_mv",
+      "n_trials": 4,
+      "n_needles": 16,
+      "methods": {
+        "bf16": {
+          "label": "BF16 Exact",
+          "hits": 16,
+          "total": 16,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "fp8_th": {
+          "label": "FI-FP8-TH",
+          "hits": 16,
+          "total": 16,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "nvfp4_4o6k": {
+          "label": "b12x NVFP4-4k",
+          "hits": 15,
+          "total": 16,
+          "recall_pct": 93.75,
+          "exact_all_pct": 75.0
+        },
+        "mw_nvfp4_4o6k": {
+          "label": "MW-NVFP4-4k*",
+          "hits": 15,
+          "total": 16,
+          "recall_pct": 93.75,
+          "exact_all_pct": 75.0
+        },
+        "ic_bal": {
+          "label": "IsoCast bal",
+          "hits": 16,
+          "total": 16,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        },
+        "ic_fast": {
+          "label": "IsoCast fast",
+          "hits": 16,
+          "total": 16,
+          "recall_pct": 100.0,
+          "exact_all_pct": 100.0
+        }
+      }
+    }
+  ],
+  "trials": [
+    {
+      "L": 32768,
+      "task": "niah_s",
+      "trial": 0,
+      "key": "emerald-falcon",
+      "expected": [
+        "2998500"
+      ],
+      "needle_positions": [
+        3328
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "2998500",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "2998500",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "2998500",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "2998500",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "2998500",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "2998500",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_s",
+      "trial": 1,
+      "key": "velvet-compass",
+      "expected": [
+        "6360060"
+      ],
+      "needle_positions": [
+        9859
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "6360060",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "6360060",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "6360060",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "6360060",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "6360060",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "6360060",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_s",
+      "trial": 2,
+      "key": "cobalt-lantern",
+      "expected": [
+        "9430815"
+      ],
+      "needle_positions": [
+        16390
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "9430815",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9430815",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9430815",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9430815",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9430815",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9430815",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_s",
+      "trial": 3,
+      "key": "amber-citadel",
+      "expected": [
+        "9586960"
+      ],
+      "needle_positions": [
+        22921
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "9586960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9586960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9586960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9586960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9586960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9586960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_s",
+      "trial": 4,
+      "key": "silver-harbor",
+      "expected": [
+        "2721960"
+      ],
+      "needle_positions": [
+        29452
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "2721960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "2721960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "2721960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "2721960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "2721960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "2721960",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mv",
+      "trial": 0,
+      "key": "crimson-quartz",
+      "expected": [
+        "4746093",
+        "8056747",
+        "9236009",
+        "8400346"
+      ],
+      "needle_positions": [
+        4953,
+        13120,
+        21287,
+        27825
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "4746093, 8056747, 9236009, 8400346",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "4746093, 8056747, 9236009, 8400346",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "4746093, 8056747, 9236009, 8400346",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "4746093, 8056747, 9236009, 8400346",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "4746093, 8056747, 9236009, 8400346",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "4746093, 8056747, 9236009, 8400346",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mv",
+      "trial": 1,
+      "key": "obsidian-prism",
+      "expected": [
+        "5025425",
+        "1042527",
+        "2354318",
+        "2857850"
+      ],
+      "needle_positions": [
+        4953,
+        13120,
+        21287,
+        27824
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "5025425, 1042527, 2354318, 2857850",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "5025425, 1042527, 2354318, 2857850",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "5025425, 1042527, 2354318, 2857850",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5025425, 1042527, 2354318, 2857850",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "5025425, 1042527, 2354318, 2857850",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "5025425, 1042527, 2354318, 2857850",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mv",
+      "trial": 2,
+      "key": "ivory-beacon",
+      "expected": [
+        "5819091",
+        "2645033",
+        "8543956",
+        "1192750"
+      ],
+      "needle_positions": [
+        4953,
+        13120,
+        21287,
+        27825
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "5819091, 2645033, 8543956, 1192750",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "5819091, 2645033, 8543956, 1192750",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "5819091, 2645033, 8543956, 1192750",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5819091, 2645033, 8543956, 1192750",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "5819091, 2645033, 8543956, 1192750",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "5819091, 2645033, 8543956, 1192750",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mv",
+      "trial": 3,
+      "key": "copper-horizon",
+      "expected": [
+        "9225646",
+        "6271957",
+        "4526984",
+        "7664202"
+      ],
+      "needle_positions": [
+        4953,
+        13120,
+        21287,
+        27824
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "9225646, 6271957, 4526984, 7664202",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9225646, 6271957, 4526984, 7664202",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "The 4 special magic numbers for copper-horizon mentioned in the provided text are: 9225646, 6271957, 4526984, 7664202.",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9225646, 6271957, 4526984, 7664202",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9225646, 6271957, 4526984, 7664202",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9225646, 6271957, 4526984, 7664202",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 32768,
+      "task": "niah_mv",
+      "trial": 4,
+      "key": "jade-monolith",
+      "expected": [
+        "5219689",
+        "6832730",
+        "6983360",
+        "7314012"
+      ],
+      "needle_positions": [
+        4953,
+        13120,
+        21287,
+        27825
+      ],
+      "far_end": 32260,
+      "results": {
+        "bf16": {
+          "text": "5219689, 6832730, 6983360, 7314012",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "5219689, 6832730, 6983360, 7314012",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "5219689, 6832730, 6983360, 7314012",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5219689, 6832730, 6983360, 7314012",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "5219689, 6832730, 6983360, 7314012",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "5219689, 6832730, 6983360, 7314012",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_s",
+      "trial": 0,
+      "key": "scarlet-archive",
+      "expected": [
+        "9616569"
+      ],
+      "needle_positions": [
+        6604
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "9616569",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9616569",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9616569",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9616569",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9616569",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9616569",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_s",
+      "trial": 1,
+      "key": "bronze-meridian",
+      "expected": [
+        "2280435"
+      ],
+      "needle_positions": [
+        19690
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "2280435",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "2280435",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "2280435",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "2280435",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "2280435",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "2280435",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_s",
+      "trial": 2,
+      "key": "granite-solstice",
+      "expected": [
+        "6710873"
+      ],
+      "needle_positions": [
+        32774
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "6710873",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "6710873",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "6710873",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "6710873",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "6710873",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "6710873",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_s",
+      "trial": 3,
+      "key": "indigo-voyager",
+      "expected": [
+        "2504328"
+      ],
+      "needle_positions": [
+        45857
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "2504328",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "2504328",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "2504328",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "2504328",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "2504328",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "2504328",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_s",
+      "trial": 4,
+      "key": "saffron-pendulum",
+      "expected": [
+        "5900991"
+      ],
+      "needle_positions": [
+        58939
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "5900991",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "5900991",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "5900991",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5900991",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "5900991",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "5900991",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mv",
+      "trial": 0,
+      "key": "topaz-labyrinth",
+      "expected": [
+        "5825159",
+        "8674700",
+        "3363714",
+        "6184138"
+      ],
+      "needle_positions": [
+        9869,
+        26227,
+        42586,
+        55676
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "5825159, 8674700, 3363714, 6184138",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "5825159, 8674700, 3363714, 6184138",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "5825159, 8674700, 6184138, 3363714",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5825159, 8674700, 6184138, 3363714",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "5825159, 8674700, 3363714, 6184138",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "5825159, 8674700, 3363714, 6184138",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mv",
+      "trial": 1,
+      "key": "marigold-vector",
+      "expected": [
+        "1415056",
+        "7188185",
+        "7099226",
+        "8735513"
+      ],
+      "needle_positions": [
+        9869,
+        26227,
+        42586,
+        55676
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "1415056, 7188185, 7099226, 8735513",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "1415056, 7188185, 7099226, 8735513",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "1415056, 7188185, 7099226, 8735513",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "1415056, 7188185, 7099226, 8735513",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "1415056, 7188185, 7099226, 8735513",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "1415056, 7188185, 7099226, 8735513",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mv",
+      "trial": 2,
+      "key": "pewter-sanctuary",
+      "expected": [
+        "8083634",
+        "2521428",
+        "7690306",
+        "9362688"
+      ],
+      "needle_positions": [
+        9869,
+        26227,
+        42585,
+        55675
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "8083634, 2521428, 7690306, 9362688",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "8083634, 2521428, 7690306, 9362688",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "8083634, 2521428, 7690306, 9362688",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "8083634, 2521428, 9362688, 7690306",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "8083634, 2521428, 7690306, 9362688",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "8083634, 2521428, 7690306, 9362688",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mv",
+      "trial": 3,
+      "key": "coral-astrolabe",
+      "expected": [
+        "2953672",
+        "8137754",
+        "9495290",
+        "9238128"
+      ],
+      "needle_positions": [
+        9869,
+        26227,
+        42585,
+        55675
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "2953672, 8137754, 9238128, 9495290",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "2953672, 8137754, 9238128, 9495290",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "2953672, 8137754, 9238128, 9495290",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "2953672, 8137754, 9238128, 9495290",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "2953672, 8137754, 9495290, 9238128",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "2953672, 8137754, 9495290, 9238128",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 65536,
+      "task": "niah_mv",
+      "trial": 4,
+      "key": "onyx-chronicle",
+      "expected": [
+        "7679821",
+        "9802211",
+        "5339316",
+        "8045862"
+      ],
+      "needle_positions": [
+        9869,
+        26227,
+        42585,
+        55675
+      ],
+      "far_end": 65028,
+      "results": {
+        "bf16": {
+          "text": "9802211, 7679821, 8045862, 5339316",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9802211, 7679821, 8045862, 5339316",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9802211, 7679821, 5339316, 8045862",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9802211, 7679821, 8045862, 5339316",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9802211, 7679821, 8045862, 5339316",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9802211, 7679821, 8045862, 5339316",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_s",
+      "trial": 0,
+      "key": "turquoise-canyon",
+      "expected": [
+        "9039473"
+      ],
+      "needle_positions": [
+        13159
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "9039473",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9039473",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9039473",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9039473",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9039473",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9039473",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_s",
+      "trial": 1,
+      "key": "violet-observatory",
+      "expected": [
+        "9605863"
+      ],
+      "needle_positions": [
+        48081
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "9605863",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9605863",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9605863",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9605863",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9605863",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9605863",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_s",
+      "trial": 2,
+      "key": "ochre-cascade",
+      "expected": [
+        "9690383"
+      ],
+      "needle_positions": [
+        83003
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "9690383",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9690383",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "9690383",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "9690383",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9690383",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9690383",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_s",
+      "trial": 3,
+      "key": "alabaster-vault",
+      "expected": [
+        "1425740"
+      ],
+      "needle_positions": [
+        117924
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "1425740",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "1425740",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "1425740",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "1425740",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "1425740",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "1425740",
+          "n_hit": 1,
+          "n_tot": 1,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_mv",
+      "trial": 0,
+      "key": "vermilion-anchor",
+      "expected": [
+        "4766902",
+        "3164241",
+        "1820199",
+        "9778116"
+      ],
+      "needle_positions": [
+        19699,
+        52442,
+        85185,
+        111383
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "1820199, 3164241, 4766902, 9778116",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "1820199, 3164241, 4766902, 9778116",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "1820199, 3164241, 4766902, 9778116",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "1820199, 3164241, 4766902, 9778116",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "1820199, 3164241, 4766902, 9778116",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "1820199, 3164241, 4766902, 9778116",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_mv",
+      "trial": 1,
+      "key": "celadon-spire",
+      "expected": [
+        "2720946",
+        "8204296",
+        "8885968",
+        "3389286"
+      ],
+      "needle_positions": [
+        19699,
+        52441,
+        85183,
+        111381
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "2720946, 8204296, 8885968, 3389286",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "2720946, 8204296, 8885968, 3389286",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "2720946, 8204296, 3389286, 3389286",
+          "n_hit": 3,
+          "n_tot": 4,
+          "recall": 0.75,
+          "exact_all": false
+        },
+        "nvfp4_4o6k": {
+          "text": "2720946, 8204296, 3389286, 3389286",
+          "n_hit": 3,
+          "n_tot": 4,
+          "recall": 0.75,
+          "exact_all": false
+        },
+        "ic_bal": {
+          "text": "2720946, 8204296, 8885968, 3389286",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "2720946, 8204296, 8885968, 3389286",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_mv",
+      "trial": 2,
+      "key": "emerald-falcon",
+      "expected": [
+        "9088515",
+        "4840762",
+        "3047042",
+        "8663770"
+      ],
+      "needle_positions": [
+        19699,
+        52442,
+        85184,
+        111382
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "3047042, 9088515, 4840762, 8663770",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "9088515, 4840762, 8663770, 3047042",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "8663770, 4840762, 3047042, 9088515",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "3047042, 8663770, 9088515, 4840762",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "9088515, 4840762, 8663770, 3047042",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "9088515, 4840762, 8663770, 3047042",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    },
+    {
+      "L": 131072,
+      "task": "niah_mv",
+      "trial": 3,
+      "key": "velvet-compass",
+      "expected": [
+        "8875326",
+        "5211189",
+        "7745788",
+        "6161129"
+      ],
+      "needle_positions": [
+        19699,
+        52442,
+        85185,
+        111383
+      ],
+      "far_end": 130564,
+      "results": {
+        "bf16": {
+          "text": "8875326, 5211189, 7745788, 6161129",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "fp8_th": {
+          "text": "8875326, 5211189, 7745788, 6161129",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "mw_nvfp4_4o6k": {
+          "text": "7745788, 5211189, 8875326, 6161129",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "nvfp4_4o6k": {
+          "text": "5211189, 7745788, 8875326, 6161129",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_bal": {
+          "text": "8875326, 5211189, 7745788, 6161129",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        },
+        "ic_fast": {
+          "text": "8875326, 5211189, 7745788, 6161129",
+          "n_hit": 4,
+          "n_tot": 4,
+          "recall": 1.0,
+          "exact_all": true
+        }
+      }
+    }
+  ]
+}

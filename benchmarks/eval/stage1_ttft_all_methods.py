@@ -349,7 +349,7 @@ def run_prefill(model, ids, mode, cfg, b12x_decls, b12x_scratch_bytes_per_gpu):
     num_gpus = torch.cuda.device_count()
     H_q = int(model.config.num_attention_heads)
     H_kv = int(model.config.num_key_value_heads)
-    D = int(getattr(model.config, "head_dim", model.config.hidden_size // H_q))
+    D = int(getattr(model.config, "head_dim", None) or (model.config.hidden_size // H_q))
     single_pass = (L <= 32768)
     drop_bf = single_pass and (mode != "bf16")
 
@@ -447,9 +447,12 @@ def run_prefill(model, ids, mode, cfg, b12x_decls, b12x_scratch_bytes_per_gpu):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--max-length", type=int, default=262144, help="Maximum context length to benchmark (e.g. 131072 or 32768)")
     ap.add_argument("--presoak-sec", type=float, default=30.0, help="GPU thermal/clock pre-soak duration in seconds")
     ap.add_argument("--json-out", default="auto", help="JSON output path (default: results/<model>_stage1_ttft.json; pass '' to disable)")
     args = ap.parse_args()
+    lengths = [L for L in LENGTHS if L <= args.max_length]
+    assert lengths, f"No lengths <= {args.max_length}"
     json_path = _default_json_path(args.model, "stage1_ttft") if args.json_out == "auto" else args.json_out
 
     t0 = time.time()
@@ -461,10 +464,10 @@ def main():
     ).eval()
     ica.prepare_isocast_model(model)
     cfg = ica.CascadeConfig(); cfg.set_preset("balanced")
-    prompt_256k = load_prompt(tok, max(LENGTHS))
+    prompt_max = load_prompt(tok, max(lengths))
     H_q = int(model.config.num_attention_heads)
     H_kv = int(model.config.num_key_value_heads)
-    D = int(getattr(model.config, "head_dim", model.config.hidden_size // H_q))
+    D = int(getattr(model.config, "head_dim", None) or (model.config.hidden_size // H_q))
 
     sessions = {}
     b12x_decls = {}
@@ -490,7 +493,7 @@ def main():
                     for sp in decl.scratch_specs()
                 )
 
-    print(f"=== TABLE 4 (TTFT & Full VRAM): {args.model} (8K..256K) ===", flush=True)
+    print(f"=== TABLE 4 (TTFT & Full VRAM): {args.model} ({lengths[0]//1024}K..{lengths[-1]//1024}K) ===", flush=True)
     print("ALL 5 methods timed symmetrically: single-pass per-layer pack at L<=32K; chunked BF16 prefill shadow cache at L>=64K.", flush=True)
     print("Pack/Write ms is measured via CUDA events for ALL compressed methods; FullKV+WS GiB includes num_gpus * decode workspace for ALL 5 methods.", flush=True)
     print(f"{'Len':>5s} | {'Method':<18s} | {'TTFT ms':>9s} | {'Pack/Wr ms':>10s} | {'vs BF16':>8s} | {'Peak GiB':>8s} | {'FullKV+WS GiB':>13s}", flush=True)
@@ -498,12 +501,12 @@ def main():
 
     json_rows = []
     try:
-        w_ids = prompt_256k[:8192].unsqueeze(0).to("cuda:0")
+        w_ids = prompt_max[:8192].unsqueeze(0).to("cuda:0")
         for m in ("bf16", "fp8_th", "nvfp4_4o6k", "nvfp4_4o6kv", "isocast"):
             run_prefill(model, w_ids, m, cfg, b12x_decls, b12x_scratch_per_gpu)
 
-        for L in LENGTHS:
-            ids = prompt_256k[:L].unsqueeze(0).to("cuda:0")
+        for L in lengths:
+            ids = prompt_max[:L].unsqueeze(0).to("cuda:0")
             n_reps = 3 if L <= 65536 else 1
             bf_ms = None
             for m, label in [

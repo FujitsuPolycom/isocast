@@ -191,6 +191,40 @@ def _ensure_loaded(device: torch.device):
 
 
 _DEV_NUM_SMS = {}
+_PACK_WORKSPACES = {}
+
+
+def _get_pack_workspace(device: torch.device, B: int, H_kv: int, num_sb: int) -> dict:
+    """High-water-mark per-(device, stream) scratchpads for bisect_and_pack_v3_cuda.
+    Never caches allocations created during CUDA graph capture to prevent UAF on graph destroy."""
+    dev_idx = device.index if device.index is not None else torch.cuda.current_device()
+    stream_ptr = int(torch.cuda.current_stream(device).cuda_stream)
+    need_sb = int(B) * int(H_kv) * int(num_sb)
+    need_c = need_sb * 16
+    need_bh = int(B) * int(H_kv)
+    key = (dev_idx, stream_ptr)
+    ws = _PACK_WORKSPACES.get(key)
+    if ws is None or ws["cap_sb"] < need_sb or ws["cap_bh"] < need_bh:
+        cap_sb = max(need_sb, ws["cap_sb"] if ws is not None else 0)
+        cap_c = cap_sb * 16
+        cap_bh = max(need_bh, ws["cap_bh"] if ws is not None else 0)
+        fresh = {
+            "cap_sb": cap_sb,
+            "cap_bh": cap_bh,
+            "perm_raw": torch.empty((cap_sb * 512,), device=device, dtype=torch.uint16),
+            "stats_raw": torch.empty((cap_c * 3,), device=device, dtype=torch.float32),
+            "vtot_raw": torch.empty((cap_c,), device=device, dtype=torch.float32),
+            "zero_bh": torch.zeros((cap_bh,), device=device, dtype=torch.float32),
+        }
+        if not torch.cuda.is_current_stream_capturing():
+            _PACK_WORKSPACES[key] = fresh
+        ws = fresh
+    return {
+        "perm_buf": ws["perm_raw"][: need_sb * 512].view(B, H_kv, num_sb, 512),
+        "raw_stats": ws["stats_raw"][: need_c * 3].view(B, H_kv, num_sb * 16, 3),
+        "v_tot2": ws["vtot_raw"][:need_c].view(B, H_kv, num_sb * 16),
+        "zero_bh": ws["zero_bh"][:need_bh],
+    }
 
 
 def _get_num_sms(device: torch.device) -> int:
@@ -321,6 +355,45 @@ def compute_sb0_gauge_v3_cuda(
     return lam_out, sq_out, sk_out
 
 
+def _tensor_byte_span(t: torch.Tensor, B: int, H_kv: int, T_ex: int, D: int, tok_off: int = 0) -> Tuple[int, int]:
+    """Conservative [lo, hi) byte span touched across (b, h, tok_off .. tok_off+T_ex-1, 0..D-1)."""
+    esz = t.element_size()
+    base = t.data_ptr() + tok_off * t.stride(2) * esz
+    max_off = (
+        (B - 1) * t.stride(0)
+        + (H_kv - 1) * t.stride(1)
+        + (T_ex - 1) * t.stride(2)
+        + (D - 1) * t.stride(3)
+    ) * esz
+    return (base, base + max_off + esz)
+
+
+def _assert_disjoint_slices(
+    a: torch.Tensor, a_off: int, b: torch.Tensor, b_off: int,
+    B: int, H_kv: int, T_ex: int, D: int, label: str,
+) -> None:
+    """Verify no byte overlap (exact per-(b, h) token range check when sharing storage)."""
+    if a.untyped_storage().data_ptr() != b.untyped_storage().data_ptr():
+        return
+    a_lo, a_hi = _tensor_byte_span(a, B, H_kv, T_ex, D, a_off)
+    b_lo, b_hi = _tensor_byte_span(b, B, H_kv, T_ex, D, b_off)
+    if a_hi <= b_lo or b_hi <= a_lo:
+        return
+    # Narrow per-(b, h) check (allows disjoint in-place token shifts across B > 1!)
+    esz = a.element_size()
+    for bi in range(B):
+        for hi in range(H_kv):
+            p_a = a.data_ptr() + (bi * a.stride(0) + hi * a.stride(1) + a_off * a.stride(2)) * esz
+            e_a = p_a + ((T_ex - 1) * a.stride(2) + D) * esz
+            p_b = b.data_ptr() + (bi * b.stride(0) + hi * b.stride(1) + b_off * b.stride(2)) * esz
+            e_b = p_b + ((T_ex - 1) * b.stride(2) + D) * esz
+            if not (e_a <= p_b or e_b <= p_a):
+                raise AssertionError(
+                    f"transform_exact_v3_cuda: overlapping memory between {label} at (b={bi}, h={hi}): "
+                    f"[{p_a:#x}, {e_a:#x}) vs [{p_b:#x}, {e_b:#x})"
+                )
+
+
 @torch.no_grad()
 def transform_exact_v3_cuda(
     k_in: torch.Tensor,
@@ -331,8 +404,12 @@ def transform_exact_v3_cuda(
     v_out: torch.Tensor,
     out_tok_off: int = 0,
     stride_m: int = 1,
+    k_raw_out: Optional[torch.Tensor] = None,
+    v_raw_out: Optional[torch.Tensor] = None,
+    raw_tok_off: int = 0,
 ) -> None:
-    """Fused 1-kernel SM120 exact sink/tail FWHT transform directly into k_out/v_out[..., out_tok_off:out_tok_off+T_ex, :]."""
+    """Fused 1-kernel SM120 exact sink/tail FWHT transform directly into k_out/v_out[..., out_tok_off:out_tok_off+T_ex, :],
+    optionally also copying raw k_in/v_in into k_raw_out/v_raw_out[..., raw_tok_off:raw_tok_off+T_ex, :] in the same kernel."""
     B, H_kv, T_ex, D = k_in.shape
     if T_ex <= 0:
         return
@@ -355,14 +432,36 @@ def transform_exact_v3_cuda(
         assert k_out.stride(0) == H_kv * k_out.stride(1) and v_out.stride(0) == H_kv * v_out.stride(1)
     out_tok_stride = int(k_out.stride(1) // D)
     assert k_out.shape[2] <= out_tok_stride and out_tok_off >= 0 and out_tok_off + T_ex <= k_out.shape[2]
+
+    assert (k_raw_out is None) == (v_raw_out is None), "k_raw_out and v_raw_out must be both provided or both None"
+    raw_tok_stride = 0
+    if k_raw_out is not None:
+        assert k_raw_out.device == device and v_raw_out.device == device
+        assert k_raw_out.ndim == 4 and v_raw_out.shape == k_raw_out.shape
+        assert k_raw_out.shape[:2] == (B, H_kv) and k_raw_out.shape[3] == D
+        assert k_raw_out.dtype == torch.bfloat16 and v_raw_out.dtype == torch.bfloat16
+        assert k_raw_out.data_ptr() % 4 == 0 and v_raw_out.data_ptr() % 4 == 0
+        assert k_raw_out.stride(3) == 1 and v_raw_out.stride(3) == 1
+        assert k_raw_out.stride(2) == D and v_raw_out.stride(2) == D and k_raw_out.stride(1) == v_raw_out.stride(1) and k_raw_out.stride(1) % D == 0
+        if B > 1:
+            assert k_raw_out.stride(0) == H_kv * k_raw_out.stride(1) and v_raw_out.stride(0) == H_kv * v_raw_out.stride(1)
+        raw_tok_stride = int(k_raw_out.stride(1) // D)
+        assert k_raw_out.shape[2] <= raw_tok_stride and raw_tok_off >= 0 and raw_tok_off + T_ex <= k_raw_out.shape[2]
+        _assert_disjoint_slices(k_in, 0, k_raw_out, raw_tok_off, B, H_kv, T_ex, D, "k_in/k_raw_out")
+        _assert_disjoint_slices(v_in, 0, v_raw_out, raw_tok_off, B, H_kv, T_ex, D, "v_in/v_raw_out")
+        _assert_disjoint_slices(k_out, out_tok_off, k_raw_out, raw_tok_off, B, H_kv, T_ex, D, "k_out/k_raw_out")
+        _assert_disjoint_slices(v_out, out_tok_off, v_raw_out, raw_tok_off, B, H_kv, T_ex, D, "v_out/v_raw_out")
+    _assert_disjoint_slices(k_in, 0, k_out, out_tok_off, B, H_kv, T_ex, D, "k_in/k_out")
+    _assert_disjoint_slices(v_in, 0, v_out, out_tok_off, B, H_kv, T_ex, D, "v_in/v_out")
+
     mod = _ensure_loaded(device)
     with torch.cuda.device(device):
         mod.launch_transform_exact_v3(
-            k_in, v_in, signs, signs_k, k_out, v_out,
+            k_in, v_in, signs, signs_k, k_out, v_out, k_raw_out, v_raw_out,
             B, H_kv, T_ex, D, int(stride_m),
             int(k_in.stride(0) // D) if B > 1 else 0, int(k_in.stride(1) // D), int(k_in.stride(2) // D),
             int(v_in.stride(0) // D) if B > 1 else 0, int(v_in.stride(1) // D), int(v_in.stride(2) // D),
-            out_tok_stride, int(out_tok_off),
+            out_tok_stride, int(out_tok_off), raw_tok_stride, int(raw_tok_off),
             int(torch.cuda.current_stream(device).cuda_stream),
         )
 
@@ -465,6 +564,7 @@ def bisect_and_pack_v3_cuda(
     pool: Optional["PagedIsoCastPool"] = None,
     page_table: Optional[torch.Tensor] = None,
     page_off: int = 0,
+    out_sum_buf: Optional[torch.Tensor] = None,
 ) -> dict:
     """
     Fused SM120 prefill super-block PCA bisection + 4-warp gauge/stride/H_64/quantize packer.
@@ -516,9 +616,11 @@ def bisect_and_pack_v3_cuda(
     if sk_in is not None and sk_in.data_ptr() % 8 != 0:
         sk_in = sk_in.clone()
 
-    perm_buf = torch.empty((B, H_kv, num_sb, 512), device=device, dtype=torch.uint16)
-    raw_stats = torch.empty((B, H_kv, C, 3), device=device, dtype=torch.float32)
-    v_tot2 = torch.empty((B, H_kv, C), device=device, dtype=torch.float32)
+    # Reuse per-device pack scratchpads to avoid per-closure torch.empty allocations (CUDAGraph-safe!)
+    pws = _get_pack_workspace(device, B, H_kv, num_sb)
+    perm_buf = pws["perm_buf"]
+    raw_stats = pws["raw_stats"]
+    v_tot2 = pws["v_tot2"]
 
     assert (pool is None) == (page_table is None), "pool and page_table must be both provided or both None"
     if pool is not None:
@@ -549,9 +651,13 @@ def bisect_and_pack_v3_cuda(
         prev_sum = v_ref_state[0].to(device=device, dtype=torch.float32).reshape(B * H_kv).contiguous()
         prev_cnt = int(v_ref_state[1])
     else:
-        prev_sum = torch.zeros((B * H_kv,), device=device, dtype=torch.float32)
+        prev_sum = pws["zero_bh"]
         prev_cnt = 0
-    out_sum = torch.empty((B * H_kv,), device=device, dtype=torch.float32)
+    if out_sum_buf is not None:
+        assert out_sum_buf.device == device and out_sum_buf.dtype == torch.float32 and out_sum_buf.is_contiguous() and out_sum_buf.numel() == B * H_kv
+        out_sum = out_sum_buf.view(B * H_kv)
+    else:
+        out_sum = torch.empty((B * H_kv,), device=device, dtype=torch.float32)
 
     with torch.cuda.device(device):
         mod.launch_bisect_and_pack_v3(
@@ -774,6 +880,69 @@ class PagedIsoCastPool:
         self._free = list(range(num_pages - 1, -1, -1))
         self._free_set = set(self._free)
         self._generation = 0
+
+    @classmethod
+    def from_views(
+        cls,
+        plane_p1: torch.Tensor,
+        cell_stats: torch.Tensor,
+        plane_mo: torch.Tensor,
+        plane_v: torch.Tensor,
+        s_V: torch.Tensor,
+        plane_k_lsb: torch.Tensor,
+    ) -> "PagedIsoCastPool":
+        """Zero-copy static PagedIsoCastPool backed by contiguous slice views of a unified multi-layer pool."""
+        num_pages = int(plane_p1.shape[0])
+        H_kv = int(plane_p1.shape[1])
+        D = int(plane_mo.shape[3])
+        dev = plane_p1.device
+        p1_stride = 2 * D + 8 * D + 64 + 64
+        assert num_pages > 0 and H_kv > 0 and D in (64, 128, 256), f"Invalid view dims {(num_pages, H_kv, D)}"
+        expected = [
+            (plane_p1, (num_pages, H_kv, 16, p1_stride), torch.uint8),
+            (cell_stats, (num_pages, H_kv, 16, 4), torch.float16),
+            (plane_mo, (num_pages, H_kv, 16, D), torch.bfloat16),
+            (plane_v, (num_pages, H_kv, 16, D // 16, 2, 32), torch.int32),
+            (s_V, (num_pages, H_kv, 16, 32), torch.float16),
+            (plane_k_lsb, (num_pages, H_kv, 16, 2, D // 32, 32), torch.int32),
+        ]
+        for t, shp, dt in expected:
+            assert t.device == dev and t.dtype == dt and tuple(t.shape) == shp and t.is_contiguous(), (
+                f"from_views plane mismatch: got {tuple(t.shape)} {t.dtype} {t.device} contig={t.is_contiguous()}, "
+                f"expected {shp} {dt} {dev}"
+            )
+        obj = cls.__new__(cls)
+        obj.num_pages = num_pages
+        obj.H_kv = H_kv
+        obj.D = D
+        obj.device = dev
+        obj.allow_grow = False
+        obj.plane_p1 = plane_p1
+        obj.cell_stats = cell_stats
+        obj.plane_mo = plane_mo
+        obj.plane_v = plane_v
+        obj.s_V = s_V
+        obj.plane_k_lsb = plane_k_lsb
+        obj._free = list(range(obj.num_pages - 1, -1, -1))
+        obj._free_set = set(obj._free)
+        obj._generation = 0
+        return obj
+
+    def slice_view(self, start_page: int, num_pages: int) -> "PagedIsoCastPool":
+        start_page = int(start_page)
+        num_pages = int(num_pages)
+        end_page = start_page + num_pages
+        assert num_pages > 0 and 0 <= start_page and end_page <= self.num_pages, (
+            f"Invalid slice_view({start_page}, {num_pages}) for pool with {self.num_pages} pages"
+        )
+        return PagedIsoCastPool.from_views(
+            self.plane_p1[start_page:end_page],
+            self.cell_stats[start_page:end_page],
+            self.plane_mo[start_page:end_page],
+            self.plane_v[start_page:end_page],
+            self.s_V[start_page:end_page],
+            self.plane_k_lsb[start_page:end_page],
+        )
 
     def nbytes(self) -> int:
         return sum(

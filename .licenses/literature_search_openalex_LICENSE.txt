@@ -1,0 +1,2 @@
+Notice: This workspace used the literature-search-openalex skill. Please check the OpenAlex terms at https://help.openalex.org/ and always check the license of retrieved papers for any restrictions.
+Timestamp: 2026-12-22T16:28:00Z

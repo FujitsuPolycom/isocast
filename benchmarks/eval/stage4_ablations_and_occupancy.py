@@ -587,13 +587,23 @@ def _agg_records(recs: list[dict]) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kv-dir", default=default_kv_dir())
+    ap.add_argument("--max-length", type=int, default=262144, help="Maximum context length to evaluate (e.g. 131072 or 32768)")
+    ap.add_argument("--ablation-lengths", default="", help="Optional comma-separated lengths for Part B/C ablations & baselines")
     ap.add_argument("--batch-size", type=int, default=8, help="Number of stratified streams per length (default: 8)")
     ap.add_argument("--json-out", default="auto")
     args = ap.parse_args()
 
+    lengths = [L for L in LENGTHS if L <= args.max_length]
+    assert lengths, f"No lengths <= {args.max_length}"
+    max_L = lengths[-1]
+    if args.ablation_lengths:
+        ablation_lengths = [int(x) for x in args.ablation_lengths.split(",")]
+    else:
+        ablation_lengths = [65536, max_L] if max_L >= 131072 else [max_L]
+
     t0 = time.time()
     dev = torch.device("cuda:0")
-    snap0 = torch.load(os.path.join(args.kv_dir, f"indep_kv_{LENGTHS[0]}.pt"), map_location="cpu", weights_only=False)
+    snap0 = torch.load(os.path.join(args.kv_dir, f"indep_kv_{lengths[0]}.pt"), map_location="cpu", weights_only=False)
     model_name = snap0["model"]
     save_layers = list(snap0["save_layers"])
     H_q = int(snap0["H_q"])
@@ -608,10 +618,11 @@ def main():
     class _Stub:
         pass
 
+    per_layer_key = "part_a_per_layer_256k_bal" if max_L == 262144 else f"part_a_per_layer_{max_L//1024}k_bal"
     json_out = {
         "model": model_name, "save_layers": save_layers, "batch_size": args.batch_size,
-        "H_q": H_q, "H_kv": H_kv, "D": D,
-        "part_a_occupancy": [], "part_a_per_layer_256k_bal": [],
+        "H_q": H_q, "H_kv": H_kv, "D": D, "max_length": max_L,
+        "part_a_occupancy": [], per_layer_key: [],
         "part_b_ablations": {}, "part_c_baselines": {},
     }
 
@@ -619,14 +630,14 @@ def main():
     print(f"{'Len':>5s} {'Preset':<8s} | {'%Prn':>5s} {'%Mo':>5s} {'%T1':>5s} {'%T2':>5s} | {'FarLog':>6s} {'FarKrn':>6s} {'TotKrn':>6s} | {'mnRL2':>6s} {'mxRL2':>6s} {'minCos':>6s}", flush=True)
     print("-" * 92, flush=True)
 
-    for L in LENGTHS:
+    for L in lengths:
         snap = torch.load(os.path.join(args.kv_dir, f"indep_kv_{L}.pt"), map_location="cpu", weights_only=False)
         pairs = assemble_stream_indices(snap, args.batch_size)
         eps_vals = [e for _, e in PRESETS]
         occ_by_eps = {e: [] for e in eps_vals}
-        per_layer_256k = {li: [] for li in save_layers}
+        per_layer_max = {li: [] for li in save_layers}
 
-        do_ablation = (L in ABLATION_LENGTHS)
+        do_ablation = (L in ablation_lengths)
         abl_specs = [
             ("Full IsoCast (bal)",          dict()),
             ("w/o Dual-Gauge (lam=1)",      dict(use_dual_gauge=False)),
@@ -666,8 +677,8 @@ def main():
                 res_a = eval_isocast_stream(k_raw, v_raw, q_one, o_ref, lam_d, om, w_d, scale, d_rot, use_stride, eps_vals)
                 for e in eps_vals:
                     occ_by_eps[e].append(res_a[e])
-                if L == 262144:
-                    per_layer_256k[li].append(res_a[0.10])
+                if L == max_L:
+                    per_layer_max[li].append(res_a[0.10])
 
                 if do_ablation:
                     abl_recs["Full IsoCast (bal)"].append(res_a[0.10])
@@ -690,10 +701,10 @@ def main():
                 flush=True,
             )
 
-        if L == 262144:
+        if L == max_L:
             for li in save_layers:
-                agg_l = _agg_records(per_layer_256k[li])
-                json_out["part_a_per_layer_256k_bal"].append({"layer": li, **agg_l})
+                agg_l = _agg_records(per_layer_max[li])
+                json_out[per_layer_key].append({"layer": li, **agg_l})
 
         if do_ablation:
             lkey = f"{L//1024}K"
@@ -709,15 +720,15 @@ def main():
         del snap
         gc.collect(); torch.cuda.empty_cache()
 
-    print("\n=== Per-Layer Occupancy at 256K (IsoCast balanced, eps=0.10) ===", flush=True)
-    for rec in json_out["part_a_per_layer_256k_bal"]:
+    print(f"\n=== Per-Layer Occupancy at {max_L//1024}K (IsoCast balanced, eps=0.10) ===", flush=True)
+    for rec in json_out[per_layer_key]:
         print(
             f"  L{rec['layer']:02d} | Prn={rec['p_prn']:5.1f}% Mo={rec['p_mo']:5.1f}% T1={rec['p_t1']:5.1f}% T2={rec['p_t2']:4.1f}% | "
             f"FarKrn={rec['b_far_krn']:5.1f} B/tok | mnRL2={rec['mean_rl2']:.4f} mxRL2={rec['max_rl2']:.4f}",
             flush=True,
         )
 
-    for lkey in ("64K", "256K"):
+    for lkey in [f"{L//1024}K" for L in ablation_lengths]:
         print(f"\n=== PART B: Component Ablation at {lkey} (B={args.batch_size}, eps=0.10) ===", flush=True)
         print(f"{'Ablation':<30s} | {'%Prn':>5s} {'%Mo':>5s} {'%T1':>5s} {'%T2':>5s} | {'FarKrn':>6s} {'TotKrn':>6s} | {'mnRL2':>6s} {'mxRL2':>6s} {'minCos':>6s}", flush=True)
         print("-" * 102, flush=True)

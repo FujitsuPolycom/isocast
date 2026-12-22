@@ -210,6 +210,7 @@ def eval_trial(model, tok, prompt_ids: torch.Tensor, expected_vals: list[str], H
         hits = [bool(re.search(rf"(?<!\d){re.escape(v)}(?!\d)", txt)) for v in expected_vals]
         return {
             "text": txt.strip()[:200],
+            "full_text": txt.strip(),
             "n_hit": sum(hits),
             "n_tot": len(expected_vals),
             "recall": sum(hits) / len(expected_vals),
@@ -353,7 +354,7 @@ def main():
     ica.prepare_isocast_model(model)
     H_q = int(model.config.num_attention_heads)
     H_kv = int(model.config.num_key_value_heads)
-    D = int(getattr(model.config, "head_dim", model.config.hidden_size // H_q))
+    D = int(getattr(model.config, "head_dim", None) or (model.config.hidden_size // H_q))
 
     # Load enough reverse GovReport tokens for distinct haystack slices per trial
     tot_haystack = sum(L * n * 2 for L, n in zip(lengths, n_trials_list))

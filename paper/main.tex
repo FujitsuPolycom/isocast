@@ -18,7 +18,7 @@
   \usepackage[utf8]{inputenc}
   \usepackage[T1]{fontenc}
 \fi
-\usepackage{amsmath}
+\usepackage{amsmath,amsthm}
 \usepackage{XCharter}
 \usepackage[charter,vvarbb]{newtxmath}
 \usepackage[sfdefault=false,scale=0.92]{cabin}
@@ -83,6 +83,8 @@
 \renewcommand{\textfraction}{0.08}
 \renewcommand{\floatpagefraction}{0.78}
 \renewcommand{\bottomtitlespace}{0.10\textheight}
+\widowpenalty=10000
+\clubpenalty=10000
 \emergencystretch=2em
 \color{bodyink}
 
@@ -154,9 +156,9 @@
 \renewcommand{\headrulewidth}{0.45pt}
 \renewcommand{\headrule}{\hbox to\headwidth{\color{rulefaint}\leaders\hrule height \headrulewidth\hfill}}
 \renewcommand{\footrulewidth}{0pt}
-\renewcommand{\sectionmark}[1]{\markboth{\thesection\enspace #1}{}}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection\enspace #1}{\thesection\enspace #1}}
 \fancyhead[L]{\sffamily\scriptsize\color{subtle}ISOCAST: ISOMETRIC CASCADE ATTENTION}
-\fancyhead[R]{\sffamily\scriptsize\color{subtle}\leftmark}
+\fancyhead[R]{\sffamily\scriptsize\color{subtle}\rightmark}
 \fancyfoot[C]{\sffamily\footnotesize\color{subtle}\thepage}
 
 \fancypagestyle{firstpage}{
@@ -187,7 +189,24 @@
    \fcolorbox{rulefaint}{white}{\includegraphics[width=#1]{#2}}}%
 }
 
+\newcommand{\isohead}[1]{\shortstack{\rule{0pt}{9.5pt}#1\rule[-3pt]{0pt}{0pt}}}
+\newcommand{\isoheadl}[1]{\shortstack[l]{\rule{0pt}{9.5pt}#1\rule[-3pt]{0pt}{0pt}}}
+
 \newcommand{\pp}{\ensuremath{\,\text{pp}}}
+
+\newtheoremstyle{isoprop}
+  {7pt}
+  {7pt}
+  {\normalfont}
+  {0pt}
+  {\sffamily\bfseries\color{accentdark}}
+  {.}
+  {0.55em}
+  {\thmname{#1} \thmnumber{#2}\thmnote{\enspace(\textcolor{ink}{#3})}}
+\theoremstyle{isoprop}
+\newtheorem{proposition}{Proposition}
+\renewcommand{\proofname}{\sffamily\bfseries\small\color{muted}Proof}
+\renewcommand{\qedsymbol}{\textcolor{accentdark}{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.55pt}\fbox{\rule{0pt}{5.2pt}\rule{5.2pt}{0pt}}}}
 
 \hypersetup{
   pdftitle={IsoCast: Isometric Cascade Attention},
@@ -213,7 +232,7 @@
 \begin{abstractcard}
   {\sffamily\bfseries\scriptsize\color{accentwarmdark}ABSTRACT}\par\vspace{4pt}
   {\fontsize{9.4}{11.8}\selectfont\color{bodyink}%
-  Long-context decoding spends most of its memory bandwidth streaming irrelevant KV tokens. Uniform quantization shrinks cache capacity yet still reads low-weight tokens at full precision, whereas hard eviction and top-$K$ pruning risk dropping rare retrieval targets. We introduce \textbf{IsoCast}, a training-free attention mechanism that unifies KV compression and adaptive decoding as martingale posterior inference over cell centroids, coarse 2-bit keys, and 4-bit precision. An inner-product-preserving dual-gauge rotation equalizes channel variance so quantization residuals stay isotropic, and phase-coherent clustering tightens the cell prior. During decoding, a coarse pass reads only 2-bit keys to estimate each cell's posterior output error. A single tolerance $\varepsilon$ then assigns every cell locally to one of four non-evicting precision tiers without sorting or global synchronization. On Qwen3-30B-A3B at 256K context, IsoCast routes 76.7\% of far cells to Prune or Monopole (63.6 B/tok far read vs.\ 144.0 B/tok dense 4-bit), cuts steady-state KV memory by $3.38\times$ relative to 16-bit and $1.76\times$ relative to 8-bit caches (+6.4\% over 4-bit caches) at 0.0\%--4.2\% prefill TTFT overhead across 8K--256K, preserves 100\% (70/70) free-running single- and multi-needle recall up to 128K, lowers 256K multi-layer KL divergence by $4.0\times$ versus 8-bit, $16.0\times$--$16.2\times$ versus native 4-bit, and $3.6\times$--$4.1\times$ versus matched-window 4-bit caches, and runs up to $1.55\times$ faster than tuned FlashInfer b12x 4-bit paged decode (2200 MHz locked; $1.52\times$ at 2800 MHz).}
+  Long-context decoding spends most of its memory bandwidth streaming irrelevant KV tokens. Uniform quantization shrinks cache capacity yet still reads low-weight tokens at full precision, whereas hard eviction and top-$K$ pruning risk dropping rare retrieval targets. We introduce \textbf{IsoCast}, a training-free attention mechanism that unifies KV compression and adaptive decoding as martingale posterior inference over cell centroids, coarse 2-bit keys, and 4-bit precision. An inner-product-preserving dual-gauge rotation equalizes channel variance so quantization residuals stay isotropic, and phase-coherent clustering tightens the cell prior. During decoding, a coarse pass reads only 2-bit keys to estimate each cell's posterior output error. A single tolerance $\varepsilon$ then assigns every compressed far cell locally to one of four non-evicting precision tiers---Prune, centroid-only (Monopole), 2-bit/4-bit (Tier-1), or 4-bit/4-bit (Tier-2)---without sorting or global synchronization. On Qwen3-30B-A3B at 256K context under the default \emph{balanced} preset ($\varepsilon = 0.10$), IsoCast routes 76.7\% of compressed far cells to Prune or Monopole, cutting far-cell read traffic from 144.0 to 63.6 B/tok and running up to $1.55\times$ faster than tuned FlashInfer b12x 4-bit paged decode ($B = 16$, 2200 MHz locked; $1.52\times$ at 2800 MHz). Steady-state KV memory drops by $3.38\times$ versus 16-bit and $1.76\times$ versus 8-bit caches (+6.4\% over 4-bit) at 0.0\%--4.2\% prefill TTFT overhead across 8K--256K. Across live 48-layer decoding at 256K, IsoCast lowers KL divergence by $4.0\times$ versus 8-bit, $16.0\times$--$16.2\times$ versus native 4-bit, and $3.6\times$--$4.1\times$ versus matched-window 4-bit caches sharing the same uncompressed sink and local window, while preserving 100\% (70/70) free-running single- and multi-needle recall up to 128K. IsoCast generalizes without modification to dense architectures with smaller GQA groups ($G = 4$). On Llama-3.1-8B-Instruct (8K--128K), it speeds up $B = 16$ paged decode by $1.96\times$ over tuned b12x 4-bit (\emph{fast} $2.08\times$; $1.87\times$ on Ragged $B = 8$)---translating to $1.95\times$ (\emph{fast} $2.05\times$) full 32-layer end-to-end CUDA-graph serving throughput at 128K $B = 16$ on a single GPU (388.4 vs.\ 199.4 tok/s, where both BF16 and FP8 OOM; $1.41\times$ on Ragged $B = 8$ and $2.69\times$ vs.\ BF16)---cuts 128K KL by $9.6\times$--$9.8\times$ versus native 4-bit ($2.6\times$ vs.\ matched-window 4-bit), preserves 100\% (70/70) free-running needle recall where both native and matched-window 4-bit drop to 93.8\% (15/16) on 128K multi-needle, and achieves 81.2\% (156/192) on extended RULER tasks (5-hop Variable Tracking, Common Word Extraction, Multi-Key NIAH at 32K--64K; BF16 82.3\%, FP8 76.6\%, native 4-bit 70.8\%). On Mistral-7B-Instruct-v0.3 (8K--32K), it reaches $1.67\times$ speedup at $B = 16$ (\emph{fast} $1.80\times$) and $5.5\times$--$12.7\times$ lower 16K--32K KL than native 4-bit (4o6k).}
 \end{abstractcard}
 
 \section{Introduction}
@@ -223,7 +242,7 @@ Generating one token at long context requires streaming the entire KV cache for 
 
 Prior compressed-attention systems often combine separate heuristics for rotation, clustering, multi-bit quantization, pruning, and grouped-query routing. Each stage then needs its own thresholds. We present \textbf{IsoCast (Isometric Cascade Attention)}, a training-free, drop-in attention replacement that unifies these pieces under martingale posterior inference. Under a Gaussian MMSE quantization model, refining a cell from centroids to 2-bit keys to 4-bit precision forms a martingale with orthogonal increments. Paired with an output-perturbation identity, that filtration yields a variance-corrected logit law and a local stopping rule governed by one tolerance $\varepsilon$.
 
-Section~\ref{sec:method} develops the mathematical formulation: martingale posterior attention, causal dual-gauge isometry, phase-coherent cell partitioning, nested 2+2-bit key and centered 4-bit value codecs, and the local single-$\varepsilon$ stopping rule. Section~\ref{sec:diagnostics} validates the internal mechanics via per-tier occupancy, read-traffic breakdown, and component ablations. Section~\ref{sec:eval} evaluates IsoCast end-to-end against FlashInfer BF16, FlashInfer FP8, FlashInfer b12x NVFP4, matched-window and rotated 4-bit controls, and sparse BF16 baselines (Quest and Multipole), with extended protocol details, clock-sensitivity analysis, append/closure microbenchmarks, prefill TTFT, and scaling plots in Appendix~\ref{app:extended}.
+Section~\ref{sec:method} develops the mathematical formulation: martingale posterior attention, causal dual-gauge isometry, phase-coherent cell partitioning, nested 2+2-bit key and centered 4-bit value codecs, and the local single-$\varepsilon$ stopping rule. Section~\ref{sec:diagnostics} validates the internal mechanics via per-tier occupancy, read-traffic breakdown, and component ablations. Section~\ref{sec:eval} evaluates IsoCast end-to-end across three architectures---Qwen3-30B-A3B (48L MoE, 8K--256K), Llama-3.1-8B-Instruct (32L dense, 8K--128K), and Mistral-7B-Instruct-v0.3 (32L dense, 8K--32K)---against FlashInfer BF16, FlashInfer FP8, FlashInfer b12x NVFP4, matched-window and rotated 4-bit controls, and sparse BF16 baselines (Quest and Multipole), with extended protocol details, clock-sensitivity analysis, append/closure microbenchmarks, prefill TTFT, scaling plots, and full per-model tables in Appendix~\ref{app:extended}.
 
 \section{Method}
 \label{sec:method}
@@ -235,45 +254,60 @@ An inner-product-preserving map (Section~\ref{sec:dual_gauge}) transforms querie
 \subsection{Martingale Posterior Attention}
 \label{sec:martingale}
 
-IsoCast models each compressed cell $\mathcal{I}_c$ via a three-level filtration $\mathcal{F}_0 \subset \mathcal{F}_1 \subset \mathcal{F}_2$:
+IsoCast models each compressed cell $\mathcal{I}_c$ via a three-level filtration $\mathcal{F}_0 \subset \mathcal{F}_1 \subset \mathcal{F}_2$ defined by the quantizer partition $\sigma$-algebras:
 \begin{itemize}
-  \item $\mathcal{F}_0$ observes cell centroids $(\bar{k}_c, \bar{v}_c)$ and scalar cell error bounds (Section~\ref{sec:clustering}), giving $\hat{k}_i^{(0)} = \bar{k}_c$.
-  \item $\mathcal{F}_1$ reveals the coarse 2-bit key residual $\hat{\delta}_i^{(1)}$, giving $\hat{k}_i^{(1)} = \bar{k}_c + \hat{\delta}_i^{(1)}$.
-  \item $\mathcal{F}_2$ adds the fine 2-bit key residual and centered 4-bit value residual $\Delta\hat{v}_i = \hat{v}_i - \bar{v}_c$, giving $(\hat{k}_i^{(2)}, \hat{v}_i)$.
+  \item $\mathcal{F}_0$ observes cell centroids $(\bar{k}_c, \bar{v}_c)$ and scalar cell statistics (Section~\ref{sec:clustering}), giving $\hat{k}_i^{(0)} = \bar{k}_c$.
+  \item $\mathcal{F}_1 = \sigma(\mathcal{F}_0, b_i)$ reveals the coarse 2-bit key bin index $b_i$ (yielding $\hat{\delta}_i^{(1)}$ and $\hat{k}_i^{(1)} = \bar{k}_c + \hat{\delta}_i^{(1)}$).
+  \item $\mathcal{F}_2 = \sigma(\mathcal{F}_1, a_i, \text{4-bit } V)$ adds the fine 2-bit key sub-bin $a_i$ and centered 4-bit value residual $\Delta\hat{v}_i = \hat{v}_i - \bar{v}_c$, giving $(\hat{k}_i^{(2)}, \hat{v}_i)$.
 \end{itemize}
+At decode time, Pass 1 also reads the per-token scale $s_{K,i}$ and realized coarse RMSE $e_i = \|\delta_i - \hat{\delta}_i^{(1)}\|_2 / \sqrt{D}$; because observing both $s_{K,i} \propto \|\delta_i\|_2$ and $e_i$ deterministically fixes $\langle \eta_i^{(1)}, \hat{\delta}_i^{(1)}\rangle$ via the law of cosines, $e_i$ enters strictly as an empirical plug-in scale for the residual variance while the conditional-expectation filtration is taken with respect to the partition $\sigma$-algebras $(\mathcal{F}_0, \mathcal{F}_1, \mathcal{F}_2)$.
 
 Set $\delta_i = \tilde{k}_i - \bar{k}_c$, $\Delta v_i = \tilde{v}_i - \bar{v}_c$, and $\eta_i^{(r)} = \delta_i - \hat{\delta}_i^{(r)}$ for $r \in \{0, 1, 2\}$, with $\hat{\delta}_i^{(0)} = 0$. Each rotated key and value decomposes as
-\begin{equation*}
+\begin{equation}
+  \label{eq:decomp}
   \tilde{k}_i = \underbrace{\bar{k}_c}_{\mathcal{F}_0} + \underbrace{\hat{\delta}_i^{(1)}}_{\mathcal{F}_1} + \underbrace{\eta_i^{(1)}}_{\text{residual}}, \qquad \tilde{v}_i = \underbrace{\bar{v}_c}_{\mathcal{F}_0} + \underbrace{\Delta v_i}_{\text{residual}}.
-\end{equation*}
+\end{equation}
 
-Under a Gaussian MMSE Lloyd-Max model, each quantizer acts as a conditional expectation $\hat{\delta}_i^{(r)} = \mathbb{E}[\delta_i \mid \mathcal{F}_r]$. The sequence $\hat{k}_i^{(0)}, \hat{k}_i^{(1)}, \hat{k}_i^{(2)}$ therefore forms a \textbf{martingale} with orthogonal increments ($\mathbb{E}[\langle \hat{\delta}_i^{(r)}, \eta_i^{(r)}\rangle] = 0$), up to minor finite-sample scaling and FP8 codebook snapping effects ($\le 0.005$ in $\mathcal{F}_1$ martingale conditional mean). Three ingredients connect this hierarchy to decoding.
+Under a Gaussian MMSE Lloyd-Max model, each quantizer acts as a conditional expectation $\hat{\delta}_i^{(r)} = \mathbb{E}[\delta_i \mid \mathcal{F}_r]$. The sequence $\hat{k}_i^{(0)}, \hat{k}_i^{(1)}, \hat{k}_i^{(2)}$ therefore forms a \textbf{martingale} with orthogonal increments ($\mathbb{E}[\langle \hat{\delta}_i^{(r)}, \eta_i^{(r)}\rangle] = 0$), up to minor finite-sample scaling and FP8 codebook snapping effects: on unit-variance $\mathcal{N}(0,1)$ coordinates with the Appendix~\ref{app:codebooks} codebooks, $|\mathbb{E}[\eta_{i,j}^{(1)} \mid \mathcal{F}_1]| \le 0.00031$ and the martingale tower-property drift satisfies $|\mathbb{E}[\hat{\delta}_{i,j}^{(2)} - \hat{\delta}_{i,j}^{(1)} \mid \mathcal{F}_1]| \le 0.00458 < 0.005$ ($+0.00234$ inner, $-0.00458$ outer). Three ingredients connect this hierarchy to decoding.
 
 \paragraph{Esscher posterior logit.}
-Let $s_{i,g}^{(r)} = \langle \hat{q}_g, \hat{k}_i^{(r)}\rangle$ for $r \in \{1, 2\}$. Define the coarse key RMSE $e_i = \|\delta_i - \hat{\delta}_i^{(1)}\|_2 / \sqrt{D}$ and logit uncertainty $\sigma_{i,g}^{(1)} = \|\hat{q}_g\|_2 e_i$. After orthogonal mixing, $\langle \hat{q}_g, \eta_i^{(1)}\rangle \mid \mathcal{F}_1 \approx \mathcal{N}(0, (\sigma_{i,g}^{(1)})^2)$. Taking $\log \mathbb{E}[\exp(\langle \hat{q}_g, \tilde{k}_i\rangle) \mid \mathcal{F}_1]$ under this Gaussian residual model gives
+Let $s_{i,g}^{(r)} = \langle \hat{q}_g, \hat{k}_i^{(r)}\rangle$ for $r \in \{1, 2\}$, and define logit uncertainty $\sigma_{i,g}^{(1)} = \|\hat{q}_g\|_2 e_i$. Although the orthogonal transform $W$ (Section~\ref{sec:dual_gauge}) is applied \emph{before} quantization, $W$ delocalizes $\hat{q}_g$ across each 64-dimensional block while rotary pair-tying and stride-$M$ interleaving $\Pi$ equalize energy across the $M = D/64$ blocks ($\hat{q}_{g,j}^2 \approx \|\hat{q}_g\|_2^2 / D$). By the central limit theorem over $D$ weakly dependent post-rotation coordinates, $\langle \hat{q}_g, \eta_i^{(1)}\rangle \mid \mathcal{F}_1 \approx \mathcal{N}(0, (\sigma_{i,g}^{(1)})^2)$ with variance
 \begin{equation*}
-  \tilde{s}_{i,g}^{(r)} = s_{i,g}^{(r)} + \min\!\left(\tfrac{1}{2}\big(\sigma_{i,g}^{(r)}\big)^2,\; 1.0\right).
+  \sum_{j=0}^{D-1} \hat{q}_{g,j}^2\,\mathbb{E}\!\left[(\eta_{i,j}^{(1)})^2\right] \approx \frac{\|\hat{q}_g\|_2^2}{D}\sum_{j=0}^{D-1} (\eta_{i,j}^{(1)})^2 = \|\hat{q}_g\|_2^2 e_i^2,
 \end{equation*}
-The cap at $1.0$ prevents tail over-correction on extreme outliers. Because $+\frac{1}{2}(\sigma_{i,g}^{(1)})^2$ debiases the unnormalized exponential weight $\exp(s_{i,g})$, denominator concavity in normalized softmax shifts the optimal logit correction toward $\frac{1}{2}(1 - 2p_i)\sigma_i^2$ for dominant tokens \citep{tuncer2026quantized}; in IsoCast, high-mass, high-uncertainty cells are promoted to Tier-2 where $\sigma_{i,g}^{(2)} = 0$, treating the 4-bit output $o_g^{(2)}$ as the codec floor and preventing over-boosting.
+even though outer 2-bit bins carry $2.62\times$ higher conditional variance than inner bins. Taking $\log \mathbb{E}[\exp(\langle \hat{q}_g, \tilde{k}_i\rangle) \mid \mathcal{F}_1]$ under this Gaussian residual model gives the Pass-1 posterior logit
+\begin{equation}
+  \label{eq:esscher}
+  \tilde{s}_{i,g}^{(1)} = s_{i,g}^{(1)} + \min\!\left(\tfrac{1}{2}\big(\sigma_{i,g}^{(1)}\big)^2,\; 1.0\right).
+\end{equation}
+The cap at $1.0$ prevents tail over-correction on extreme outliers. Up to that cap, the Pass-1 cell log-sum-exp $\ell_{c,g} = \log \sum_{i \in \mathcal{I}_c} e^{\tilde{s}_{i,g}^{(1)}}$ yields an unbiased posterior cell partition sum, $\mathbb{E}[Z_{c,g} \mid \mathcal{F}_1] = \sum_{i \in \mathcal{I}_c} \mathbb{E}[e^{\langle \hat{q}_g, \tilde{k}_i\rangle} \mid \mathcal{F}_1] = e^{\ell_{c,g}}$. Because $e_i$ measures the residual to exact $\tilde{k}_i$ while Proposition~\ref{prop:perturb} below expands around the 4-bit reference $o_g^{(2)}$, note that the $\mathcal{F}_1 \to \mathcal{F}_2$ increment accounts for $91.4\%$ of the total $\mathcal{F}_1$ variance ($0.1074$ of $0.1175$ on $\mathcal{N}(0,1)$), leaving only the $0.0101$ $\mathcal{F}_2$ codec floor. Whereas forward quantization noise causes quantized keys to overestimate attention mass and calls for a negative correction $-\frac{1}{2}(1 - 2p_i)\sigma_i^2$ \citep{tuncer2026quantized}, IsoCast's MMSE conditional-expectation keys are variance-shrunk and therefore apply the opposite-sign posterior correction $+\frac{1}{2}(\sigma_{i,g}^{(1)})^2$ (whose normalized-softmax optimum similarly scales by $1 - 2p_i$ for dominant tokens); in IsoCast, high-mass, high-uncertainty cells are promoted to Tier-2, which evaluates raw 4-bit logits $s_{i,g}^{(2)}$ ($\sigma_{i,g}^{(2)} = 0$), treating the 4-bit output $o_g^{(2)}$ as the codec floor and preventing over-boosting.
 
 \paragraph{Monopole value estimator.}
 Under an exchangeable mean-zero prior on intra-cell value residuals $\{\Delta v_i\}_{i \in \mathcal{I}_c}$, the Bayes-optimal point estimate given $\mathcal{F}_1$ is the centroid $\bar{v}_c$. Its posterior RMS error scales with the intra-cell weight dispersion $\gamma_{c,g}$ (Section~\ref{sec:stopping}).
 
 \paragraph{Output-perturbation identity.}
-Decoding runs in two passes. Pass 1 screens $\mathcal{F}_1$ and routes each far cell to one of four tiers in Table~\ref{tab:tiers}: \textbf{Prune} ($\mathcal{T}_{\text{prn}}$), \textbf{Monopole} ($\mathcal{T}_{\text{mo}}$), \textbf{Tier-1} ($\mathcal{T}_1$, 2-bit keys and 4-bit values), or \textbf{Tier-2} ($\mathcal{T}_2$, 4-bit keys and values). Pass 2 fetches only the data required by active tiers. Let $\ell_{c,g} = \log \sum_{i \in \mathcal{I}_c} e^{\tilde{s}_{i,g}^{(1)}}$ denote the Pass-1 cell log-sum-exp, $Z_{c,g}^{(2)} = \sum_{i \in \mathcal{I}_c} e^{s_{i,g}^{(2)}}$ the 4-bit cell partition sum, and $Z_g^{(2)}$ the full 4-bit normalizer. Define intra-cell weights $p_{c,g,i}^{(1)} = e^{\tilde{s}_{i,g}^{(1)} - \ell_{c,g}}$ and $p_{c,g,i}^{(2)} = e^{s_{i,g}^{(2)}} / Z_{c,g}^{(2)}$, cell value means $\bar{v}_{c,g}^{(1)} = \sum_{i \in \mathcal{I}_c} p_{c,g,i}^{(1)} \hat{v}_i$ and $\bar{v}_{c,g}^{\text{att}} = \sum_{i \in \mathcal{I}_c} p_{c,g,i}^{(2)} \hat{v}_i$, and mass shifts
-\begin{equation*}
+Decoding runs in two passes. Pass 1 screens $\mathcal{F}_1$ and routes each far cell to one of four tiers in Table~\ref{tab:tiers}: \textbf{Prune} ($\mathcal{T}_{\text{prn}}$), \textbf{Monopole} ($\mathcal{T}_{\text{mo}}$), \textbf{Tier-1} ($\mathcal{T}_1$, 2-bit keys and 4-bit values), or \textbf{Tier-2} ($\mathcal{T}_2$, 4-bit keys and values). Pass 2 fetches only the data required by active tiers. Let $Z_{c,g}^{(2)} = \sum_{i \in \mathcal{I}_c} e^{s_{i,g}^{(2)}}$ be the 4-bit cell partition sum and $Z_g^{(2)}$ the full 4-bit normalizer. Define intra-cell weights $p_{c,g,i}^{(1)} = e^{\tilde{s}_{i,g}^{(1)} - \ell_{c,g}}$ and $p_{c,g,i}^{(2)} = e^{s_{i,g}^{(2)}} / Z_{c,g}^{(2)}$, cell value means $\bar{v}_{c,g}^{(1)} = \sum_{i \in \mathcal{I}_c} p_{c,g,i}^{(1)} \hat{v}_i$ and $\bar{v}_{c,g}^{\text{att}} = \sum_{i \in \mathcal{I}_c} p_{c,g,i}^{(2)} \hat{v}_i$, and mass shifts
+\begin{equation}
+  \label{eq:mass_shifts}
   p_{c,g} = \frac{Z_{c,g}^{(2)}}{Z_g^{(2)}}, \qquad \delta\tilde{p}_{c,g} = \frac{e^{\ell_{c,g}} - Z_{c,g}^{(2)}}{Z_g^{(2)}}, \qquad \delta p_{c,g,i} = p_{c,g,i}^{(1)} - p_{c,g,i}^{(2)}.
-\end{equation*}
+\end{equation}
 
-Write $\hat{o}_g = \hat{N}_g / \hat{Z}_g$ for the routed attention numerator and denominator, and $o_g^{(2)} = N_g^{(2)} / Z_g^{(2)}$ for the unpruned 4-bit reference. Both $\mathcal{E}$ and Tier-2 cells $\mathcal{T}_2$ cancel in $Z_g^{(2)}(\hat{o}_g - o_g^{(2)})$, yielding
-\begin{equation*}
+\begin{proposition}[Exact Output-Perturbation Identity]
+\label{prop:perturb}
+Write $\hat{o}_g = \hat{N}_g / \hat{Z}_g$ for the routed attention output and $o_g^{(2)} = N_g^{(2)} / Z_g^{(2)}$ for the unpruned 4-bit reference. Then
+\begin{equation}
+  \label{eq:perturb}
   \begin{aligned}
     \hat{o}_g - o_g^{(2)} &= \underbrace{-\sum_{c \in \mathcal{T}_{\text{prn}}} p_{c,g}\,\big(\bar{v}_{c,g}^{\text{att}} - \hat{o}_g\big)}_{\text{Prune}} \;+\; \underbrace{\sum_{c \in \mathcal{T}_{\text{mo}}}\!\left[\delta\tilde{p}_{c,g}(\bar{v}_c - \hat{o}_g) - p_{c,g}\sum_{i \in \mathcal{I}_c} p_{c,g,i}^{(2)}\,\Delta\hat{v}_i\right]}_{\text{Monopole}} \\
     &\quad +\; \underbrace{\sum_{c \in \mathcal{T}_1}\!\left[\delta\tilde{p}_{c,g}\,\big(\bar{v}_{c,g}^{(1)} - \hat{o}_g\big) + p_{c,g}\sum_{i \in \mathcal{I}_c} \delta p_{c,g,i}\,\Delta\hat{v}_i\right]}_{\text{Tier-1}}.
   \end{aligned}
-\end{equation*}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Since $\hat{N}_g = \hat{Z}_g \hat{o}_g$ and $N_g^{(2)} = Z_g^{(2)} o_g^{(2)}$, we have $Z_g^{(2)}(\hat{o}_g - o_g^{(2)}) = (\hat{N}_g - N_g^{(2)}) - (\hat{Z}_g - Z_g^{(2)})\hat{o}_g$. Contributions from $\mathcal{E}$ and $\mathcal{T}_2$ match identically in both numerator and denominator and cancel. Grouping the remaining cells by tier and writing $\bar{v}_c - \bar{v}_{c,g}^{\text{att}} = -\sum_{i \in \mathcal{I}_c} p_{c,g,i}^{(2)}\Delta\hat{v}_i$ and $\bar{v}_{c,g}^{(1)} - \bar{v}_{c,g}^{\text{att}} = \sum_{i \in \mathcal{I}_c}\delta p_{c,g,i}\Delta\hat{v}_i$ (since $\sum_i \delta p_{c,g,i} = 0$) yields \eqref{eq:perturb} after dividing by $Z_g^{(2)}$.
+\end{proof}
 
-The three approximation tiers in Table~\ref{tab:tiers} bound these three perturbation terms under a single tolerance $\varepsilon$, while Tier-2 falls back to the 4-bit floor. Sections~\ref{sec:dual_gauge}--\ref{sec:codec} keep the martingale residuals isotropic and compact, and Section~\ref{sec:stopping} derives the local stopping rule.
+The three approximation tiers in Table~\ref{tab:tiers} control these three perturbation terms under a single tolerance $\varepsilon$, while Tier-2 falls back to the 4-bit floor. Sections~\ref{sec:dual_gauge}--\ref{sec:codec} keep the martingale residuals isotropic and compact, and Section~\ref{sec:stopping} derives the local stopping rule.
 
 \begin{table}[t]
 \centering
@@ -290,7 +324,7 @@ The three approximation tiers in Table~\ref{tab:tiers} bound these three perturb
 \begin{tabularx}{\textwidth}{llLcL}
 \arrayrulecolor{ink}\toprule[0.9pt]
 \rowcolor{cardbg}
-\textbf{Tier} & \textbf{Output Representation} & \textbf{Pass-2 Reads} & \textbf{\shortstack{Unique / Read\\B/tok}} & \textbf{Perturbation Term Controlled} \\[2pt]
+\textbf{Tier} & \textbf{Output Representation} & \textbf{Pass-2 Reads} & \textbf{\isohead{Unique / Read\\B/tok}} & \textbf{Perturbation Term Controlled} \\[2pt]
 \arrayrulecolor{rulelight}\midrule[0.5pt]
 Prune & None (dropped) & None & 44.19 / 44.19 & Dropped cell mass \\
 Monopole & Value centroid $\bar{v}_c$ & $\bar{v}_c$ & 52.19 / 52.19 & Coarse-key mass shift and intra-cell value tilt \\
@@ -314,10 +348,11 @@ Here $H_{64}$ is the normalized $64 \times 64$ Walsh-Hadamard matrix ($H_{64}^\t
 In rotary (RoPE) and partial-RoPE models, channel energy varies sharply across rotary frequencies and non-rotary dimensions. Because $H_{64}$ mixes coordinates uniformly inside each 64-dimensional block, one outlier channel inflates noise across its block. On partial-RoPE models ($D_{\text{rot}} < D$), unpermuted blocks also isolate rotary channels inside the leading block.
 
 We equalize channel variance causally using a live Cauchy-Schwarz dual gauge $\lambda \in \mathbb{R}_{>0}^D$ from the first far super-block ($\text{sb}_0$, tokens $4 \dots 515$). Statistics freeze at token $t = 515$, before $\text{sb}_0$ leaves the local window and compresses on the 641st trailing token ($T_k = 645$):
-\begin{equation*}
+\begin{equation}
+  \label{eq:gauge_stats}
   \sigma_{K,j}^2 = \mathrm{Var}_{t \in [4, 515]}\!\left(k_{t,j}\right), \qquad \sigma_{Q,j}^2 = \frac{1}{G}\sum_{g=1}^G \mathbb{E}_{t \in [4, 515]}\!\left[q_{t,g,j}^2\right].
-\end{equation*}
-Keys use centered variance because we subtract cell centroids before quantization, while queries remain uncentered. For each rotary pair $(r, r + D_{\text{rot}}/2)$ with $r < D_{\text{rot}}/2$, we tie both variances to their pair mean so the gauge commutes with rotary phase shifts:
+\end{equation}
+Keys use centered variance (subtracting the 512-token super-block mean as a causal pre-clustering proxy for cell centroids), while queries remain uncentered. For each rotary pair $(r, r + D_{\text{rot}}/2)$ with $r < D_{\text{rot}}/2$, we tie both variances to their pair mean:
 \begin{equation*}
   \begin{aligned}
     \bar{\sigma}_{K,r}^2 &= \bar{\sigma}_{K,r+D_{\text{rot}}/2}^2 = \tfrac{1}{2}\!\left(\sigma_{K,r}^2 + \sigma_{K,r+D_{\text{rot}}/2}^2\right), \\
@@ -325,17 +360,32 @@ Keys use centered variance because we subtract cell centroids before quantizatio
   \end{aligned}
 \end{equation*}
 Non-rotary channels ($j \ge D_{\text{rot}}$) stay per-channel ($\bar{\sigma}_{K,j} = \sigma_{K,j}$, $\bar{\sigma}_{Q,j} = \sigma_{Q,j}$). The normalized gauge is
-\begin{equation*}
+\begin{equation}
+  \label{eq:dual_gauge}
   \lambda_j^{\text{raw}} = \sqrt{\frac{\bar{\sigma}_{K,j}}{\bar{\sigma}_{Q,j}}}, \qquad \lambda_j = \mathrm{clip}\!\left(\frac{\lambda_j^{\text{raw}}}{\exp\!\left(\frac{1}{D}\sum_{j'=0}^{D-1} \log \lambda_{j'}^{\text{raw}}\right)},\; 0.25,\; 4.0\right).
-\end{equation*}
+\end{equation}
 
-Because $\sigma_{Q,j}$ is estimated online from incoming queries rather than folded into projection matrices, the gauge needs no calibration set and remains valid when models apply QK-normalization after projection. Geometric-mean normalization keeps $\det(\mathrm{diag}(\lambda)) = 1$ before clipping. For heads with $D > 64$ that use partial RoPE ($D_{\text{rot}} < D$) or wide dimensions ($D > 128$), a stride-$M$ interleave $\Pi$ ($M = D/64$) maps $j \mapsto (j \bmod M)\cdot 64 + \lfloor j / M \rfloor$. Full-RoPE $D = 128$ already spans all 64 rotary frequencies per block ($\Pi = I$), whereas $D \ge 256$ separates high and low frequencies unless interleaved.
+Because $\sigma_{Q,j}$ is estimated online from incoming queries rather than folded into projection matrices, the gauge needs no calibration set and remains valid when models apply QK-normalization after projection. Geometric-mean normalization keeps $\det(\mathrm{diag}(\lambda)) = 1$ before clipping, unifying block scales for the shared scalar key scale $s_{K,i}$. For heads with $D > 64$ that use partial RoPE ($D_{\text{rot}} < D$) or wide dimensions ($D > 128$), a stride-$M$ interleave $\Pi$ ($M = D/64$) maps $j \mapsto (j \bmod M)\cdot 64 + \lfloor j / M \rfloor$. Full-RoPE $D = 128$ already spans all 64 rotary frequencies per block ($\Pi = I$), whereas $D \ge 256$ separates high and low frequencies unless interleaved.
 
-We transform $\tilde{q} = ((q \odot \lambda)\,\Pi)\,W$, $\tilde{k} = ((k \oslash \lambda)\,\Pi)\,W$, and $\tilde{v} = (v\,\Pi)\,W$, then invert the output via $o = (\tilde{o}\,W^\top)\,\Pi^{-1}$. Both inner products and value mixtures stay invariant:
-\begin{equation*}
-  \langle \tilde{q}, \tilde{k} \rangle = (q \odot \lambda)\,\Pi W W^\top \Pi^\top (k \oslash \lambda)^\top = \langle q, k \rangle, \qquad \left(\sum_i a_i \tilde{v}_i\right) W^\top \Pi^{-1} = \sum_i a_i v_i.
-\end{equation*}
-By Cauchy-Schwarz, $\lambda_j \propto (\bar{\sigma}_{K,j}/\bar{\sigma}_{Q,j})^{1/2}$ minimizes the post-scaling energy product $\left(\sum_j \lambda_j^2 \bar{\sigma}_{Q,j}^2\right)\!\left(\sum_j \lambda_j^{-2} \bar{\sigma}_{K,j}^2\right)$ without extra storage.
+We transform $\tilde{q} = ((q \odot \lambda)\,\Pi)\,W$, $\tilde{k} = ((k \oslash \lambda)\,\Pi)\,W$, and $\tilde{v} = (v\,\Pi)\,W$, then invert the output via $o = (\tilde{o}\,W^\top)\,\Pi^{-1}$.
+
+\begin{proposition}[Dual-Gauge Optimality and RoPE Equivariance]
+\label{prop:gauge}
+Under the dual-gauge map $(\tilde{q}, \tilde{k}, \tilde{v})$:
+\begin{enumerate}
+  \item \textbf{Isometry:} Inner products and value mixtures are preserved exactly: $\langle \tilde{q}, \tilde{k}\rangle = \langle q, k\rangle$ and $(\sum_i a_i \tilde{v}_i)W^\top \Pi^{-1} = \sum_i a_i v_i$.
+  \item \textbf{Minimum logit distortion:} Under an isotropic scalar quantizer with unit-variance MSE $d_r$ and shared scale $s_{K,i}$, expected squared logit error satisfies
+  \begin{equation}
+    \label{eq:logit_mse}
+    \mathbb{E}\!\left[\langle \hat{q}, \eta^{(r)}\rangle^2\right] = \frac{d_r}{D^2}\left(\sum_{j=0}^{D-1} \lambda_j^2 \bar{\sigma}_{Q,j}^2\right)\!\left(\sum_{j=0}^{D-1} \lambda_j^{-2} \bar{\sigma}_{K,j}^2\right),
+  \end{equation}
+  which is uniquely minimized (up to a positive scalar) by $\lambda_j \propto (\bar{\sigma}_{K,j} / \bar{\sigma}_{Q,j})^{1/2}$.
+  \item \textbf{RoPE equivariance:} Tying $\lambda_r = \lambda_{r+D_{\text{rot}}/2}$ for every rotary pair ensures $\mathrm{diag}(\lambda)$ commutes with the 2D rotary phase matrix $R(\theta_r t)$ for all positions $t$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) follows immediately from $\Pi W W^\top \Pi^\top = I_D$ and $\mathrm{diag}(\lambda)\,\mathrm{diag}(\lambda)^{-1} = I_D$. For (2), orthogonal mixing spreads post-gauge query and key energies uniformly across coordinates, giving $\mathbb{E}[\|\hat{q}\|_2^2] = \frac{1}{D}\sum_j \lambda_j^2 \bar{\sigma}_{Q,j}^2$ and $\mathbb{E}[e_i^2] = \frac{d_r}{D}\sum_j \lambda_j^{-2}\bar{\sigma}_{K,j}^2$; for a query uncorrelated with far-key residuals, multiplying yields \eqref{eq:logit_mse}, and Cauchy-Schwarz gives equality iff $\lambda_j^2 \bar{\sigma}_{Q,j}^2 \propto \lambda_j^{-2}\bar{\sigma}_{K,j}^2$, i.e., $\lambda_j \propto (\bar{\sigma}_{K,j}/\bar{\sigma}_{Q,j})^{1/2}$. For (3), a $2\times 2$ diagonal matrix $\mathrm{diag}(a, b)$ satisfies $\mathrm{diag}(a,b) R(\phi) = R(\phi)\mathrm{diag}(a,b)$ for general $\phi = \theta_r t$ iff $a = b$, ensuring $\mathrm{diag}(\lambda)$ commutes with future rotary shifts without extra storage.
+\end{proof}
 
 \subsection{Phase-Coherent Cell Partitioning}
 \label{sec:clustering}
@@ -345,10 +395,11 @@ Tightening the $\mathcal{F}_0$ cell prior $(\bar{k}_c, \bar{v}_c)$ reduces both 
   f_i = \left[\frac{w \odot k_i^{\text{gauged}}}{\mathrm{RMS}(w \odot K_{\text{sb}}^{\text{gauged}})},\; \lambda_v \frac{\tilde{v}_i}{\mathrm{RMS}(\tilde{V}_{\text{sb}})}\right] \in \mathbb{R}^{2D}, \qquad \lambda_v = 0.75.
 \end{equation*}
 Here $k_i^{\text{gauged}} = k_i \oslash \lambda$, $K_{\text{sb}}^{\text{gauged}}, \tilde{V}_{\text{sb}} \in \mathbb{R}^{S \times D}$ stack the super-block's gauged keys and rotated values, each $\mathrm{RMS}(\cdot)$ is the scalar root-mean-square over its $S \times D$ matrix, and orthogonal $\Pi W$ preserves Euclidean geometry on $v_i$. Each key channel weight $w_j$ reflects its Gaussian rotary phase coherence across width $S$:
-\begin{equation*}
+\begin{equation}
+  \label{eq:phase_weights}
   w_j = \max\!\left(\exp\!\left(-\tfrac{1}{2}\,\theta_j^2 \sigma_t^2\right),\; w_{\min}\right), \qquad \sigma_t = \frac{S}{\sqrt{12}}, \qquad w_{\min} = 0.25.
-\end{equation*}
-In this formula, $\theta_j$ is the rotary frequency of channel $j$ and $\sigma_t = S / \sqrt{12}$ is the standard deviation of a uniform token offset inside a super-block. Under $\Delta t \sim \mathcal{N}(0, \sigma_t^2)$, $\mathbb{E}[\cos(\theta_j \Delta t)] = \exp(-\tfrac{1}{2}\theta_j^2 \sigma_t^2)$ down-weights fast-spinning channels that cannot align across distant positions. Non-rotary channels ($\theta_j = 0$) receive $w_j = 1$. Each bisection centers the subset's feature vectors $\{f_i\}$ and estimates their leading principal direction via two power iterations on the sample covariance from a fixed unit vector. It then projects onto that axis and splits at the median.
+\end{equation}
+In this formula, $\theta_j$ is the rotary frequency of channel $j$ and $\sigma_t = S / \sqrt{12}$ is the standard deviation of a token's uniform offset from the super-block midpoint ($t - \bar{t} \sim \mathrm{Unif}[-S/2, S/2]$). Under $\Delta t \sim \mathcal{N}(0, \sigma_t^2)$, $\mathbb{E}[\cos(\theta_j \Delta t)] = \exp(-\tfrac{1}{2}\theta_j^2 \sigma_t^2)$ provides a smooth positive Gaussian envelope (replacing the oscillating $\mathrm{sinc}(\theta_j S / 2)$ coherence factor) that down-weights fast-spinning channels unable to align across distant positions. Non-rotary channels ($\theta_j = 0$) receive $w_j = 1$. Each bisection centers the subset's feature vectors $\{f_i\}$ and estimates their leading principal direction via two power iterations on the sample covariance from a fixed unit vector, then projects onto that axis and splits at the median. Balancing every cell to exactly $N = 32$ tokens guarantees uniform page geometry, though it cannot isolate a single mid-sequence massive-activation token into a small cluster: one extreme outlier shifts $(\bar{k}_c, \bar{v}_c)$ and inflates $\|\delta_i\|$, $\|\Delta v_i\|$, and $e_{i^*}/\bar{\rho}_{1,c}$ for its 31 co-clustered tokens (an effect observed empirically on Mistral-7B in Section~\ref{sec:limitations} and Appendix~\ref{app:mistral}).
 
 To normalize cell bounds across layers with varying value scales, we track the causal cumulative RMS of token $L_2$ value norms over super-blocks $0 \dots \text{sb}$:
 \begin{equation*}
@@ -366,76 +417,98 @@ Using $\nu_{\max,c}$ instead of $\|\bar{v}_c\|_2 / v_{\text{ref}}$ prevents prun
 \subsection{Nested Key and Centered Value Codec}
 \label{sec:codec}
 
-Keys use a nested 2+2-bit conditional Gaussian Lloyd-Max tree to materialize $\mathcal{F}_0 \subset \mathcal{F}_1 \subset \mathcal{F}_2$, while values use a centered 4-bit Gaussian Lloyd-Max codebook. After centering and block-$H_{64}$ rotation, normalized coordinates closely match $\mathcal{N}(0, 1)$. All codebook centroids are snapped to IEEE FP8 E4M3 values (Appendix~\ref{app:codebooks}).
+Keys use a nested 2+2-bit conditional Gaussian Lloyd-Max tree to materialize $\mathcal{F}_0 \subset \mathcal{F}_1 \subset \mathcal{F}_2$, while values use a centered 4-bit Gaussian Lloyd-Max codebook. After centering and block-$H_{64}$ rotation, normalized residual vectors $u_i$ lie on the radius-$\sqrt{D}$ sphere ($\|u_i\|_2 = \sqrt{D}$), whose marginals follow a scaled Beta distribution with kurtosis $3D/(D+2) = 2.954$ at $D = 128$ and rapidly approach $\mathcal{N}(0, 1)$ \citep{zandieh2026turboquant}. All codebook centroids are snapped to IEEE FP8 E4M3 values (Appendix~\ref{app:codebooks}).
 
 \paragraph{Coarse keys ($\mathcal{F}_1$ MSB plane, 2 bits/coord).}
-We quantize normalized key residuals with the 4-level $\mathcal{N}(0,1)$ Lloyd-Max intervals $\{I_b\}_{b=0}^3$ (outer threshold $\pm 0.9816$). Scaling the unit-Gaussian centroids $\{\pm 0.4528, \pm 1.5104\}$ by $\alpha_2 = 1.6553$ maps them onto FP8 E4M3 values $\mu_b^{\text{FP8}} \in \{-2.5, -0.75, +0.75, +2.5\}$. Absorbing $\alpha_2$ into per-token FP16 scales $s_{K,i} = (\|\delta_i\|_2 / \sqrt{D}) / \alpha_2$ gives $\hat{\delta}_i^{(1)} = s_{K,i}\mu_{b_i}^{\text{FP8}}$ alongside stored RMSE $e_i$. Because $\hat{\delta}_i^{(1)}$ approximates an MMSE conditional expectation, it shrinks variance ($\mathrm{Var}(\hat{\delta}_i^{(1)} / (\alpha_2 s_{K,i})) = 0.8826$) and leaves a residual orthogonal in population expectation ($\mathbb{E}[\langle \hat{\delta}_i^{(1)}, \eta_i^{(1)}\rangle] = 0$, unlike least-squares $s_{V,i}$ below, which enforces orthogonality deterministically per token). Although outer 2-bit bins carry $2.62\times$ higher conditional coordinate variance than inner bins on $\mathcal{N}(0,1)$, storing exact per-token $e_i$ tracks each token's realized residual norm.
+We quantize normalized key residuals with the 4-level $\mathcal{N}(0,1)$ Lloyd-Max intervals $\{I_b\}_{b=0}^3$ (outer threshold $\pm 0.9816$). Scaling the unit-Gaussian centroids $\{\pm 0.4528, \pm 1.5104\}$ by $\alpha_2 = 1.6553$ maps them onto FP8 E4M3 values $\mu_b^{\text{FP8}} \in \{-2.5, -0.75, +0.75, +2.5\}$. Absorbing $\alpha_2$ into per-token FP16 RMS scales $s_{K,i} = (\|\delta_i\|_2 / \sqrt{D}) / \alpha_2$ gives $\hat{\delta}_i^{(1)} = s_{K,i}\mu_{b_i}^{\text{FP8}}$ alongside per-token FP16 coarse RMSE $e_i$. Keys use RMS scaling rather than least-squares scaling because one shared $s_{K,i}$ must serve both $\mathcal{F}_1$ (variance shrinkage $0.8826$) and $\mathcal{F}_2$ (shrinkage $\approx 0.990$). Because $\hat{\delta}_i^{(1)}$ approximates an MMSE conditional expectation, its residual is orthogonal in population expectation ($\mathbb{E}[\langle \hat{\delta}_i^{(1)}, \eta_i^{(1)}\rangle] = 0$, unlike least-squares $s_{V,i}$ below, which enforces orthogonality deterministically per token). Although outer 2-bit bins carry $2.62\times$ higher conditional coordinate variance than inner bins on $\mathcal{N}(0,1)$, storing exact per-token $e_i$ tracks each token's realized residual norm.
 
 \paragraph{Fine keys ($\mathcal{F}_2$ LSB plane, 2 bits/coord).}
-Each coarse interval $I_b$ subdivides into 4 conditional $\mathcal{N}(0,1)$ intervals $\{I_{b,a}\}_{a=0}^3$ with snapped centroids $\mu_{b,a}^{\text{FP8}}$. Combining the MSB and LSB planes yields 16 sorted levels $\hat{\delta}_i^{(2)} = (\alpha_2 s_{K,i})\mu_{b_i, a_i}^{\text{FP8}}$ using the same scale $s_{K,i}$.
+Each coarse interval $I_b$ subdivides into 4 conditional $\mathcal{N}(0,1)$ intervals $\{I_{b,a}\}_{a=0}^3$ with snapped centroids $\mu_{b,a}^{\text{FP8}}$. Combining the MSB and LSB planes yields 16 sorted levels $\hat{\delta}_i^{(2)} = (\alpha_2 s_{K,i})\mu_{b_i, a_i}^{\text{FP8}}$ using the same scale $s_{K,i}$. On $\mathcal{N}(0,1)$, imposing this nested 2+2-bit martingale tree constraint achieves MSE $0.01008$ versus $0.00972$ for the unconstrained snapped 4-bit value codebook below---only a $+3.65\%$ ($+0.00035$) distortion cost to obtain a nested filtration.
 
 \paragraph{Centered values (4 bits/coord).}
 A 16-level symmetric snapped $\mathcal{N}(0,1)$ codebook maps $\Delta v_i / \mathrm{RMS}(\Delta v_i)$ to centroid vector $\mu_{V,i} \in \mathbb{R}^D$. Pairing it with least-squares FP16 scale $s_{V,i} = \max(0, \langle \Delta v_i, \mu_{V,i}\rangle / \|\mu_{V,i}\|_2^2)$ gives $\hat{v}_i = \bar{v}_c + s_{V,i}\mu_{V,i}$, minimizing per-token $L_2$ error with orthogonal residual $\langle \Delta v_i - s_{V,i}\mu_{V,i}, \mu_{V,i}\rangle = 0$.
 
-Per KV head with $N = 32$, logical far-cell storage is $1.125\,D + 6.1875$ B/tok (150.19 B/tok at $D = 128$, 294.19 B/tok at $D = 256$). Coarse screening reads only $\mathcal{F}_1$ ($\bar{k}_c$, coarse keys, $s_{K,i}$, $e_i$, and cell statistics: 44.19 B/tok at $D = 128$, 84.19 B/tok at $D = 256$), leaving values and fine keys unread.
+Per KV head with $N = 32$, logical far-cell storage is $1.125\,D + 6.1875$ B/tok (150.19 B/tok at $D = 128$, 294.19 B/tok at $D = 256$). Coarse screening reads only $\mathcal{F}_1$ ($\bar{k}_c$ at $2D/N = 8.0$ B/tok, 3 FP16 cell statistics at $0.1875$ B/tok, 2-bit coarse keys at $0.25\,D = 32.0$ B/tok, plus FP16 $s_{K,i}$ and $e_i$ at $4.0$ B/tok: 44.19 B/tok at $D = 128$, 84.19 B/tok at $D = 256$), leaving values and fine keys unread.
 
 \subsection{Local Single-\texorpdfstring{$\varepsilon$}{epsilon} Stopping Rule}
 \label{sec:stopping}
 
 Pass 1 streams $\mathcal{F}_1$ and computes three summary statistics per cell $c$ and query head $g$:
-\begin{equation*}
+\begin{equation}
+  \label{eq:pass1_stats}
   \begin{aligned}
     \ell_{c,g} &= \log \sum_{i \in \mathcal{I}_c} \exp\!\left(\tilde{s}_{i,g}^{(1)}\right), \qquad U_{c,g} = \max_{i \in \mathcal{I}_c}\!\left(s_{i,g}^{(1)} + 3.5\,\sigma_{i,g}^{(1)}\right), \\
     \bar{\sigma}_{1,c,g} &= \|\hat{q}_g\|_2 \bar{\rho}_{1,c}.
   \end{aligned}
-\end{equation*}
-Here $3.5\sigma$ sets a one-sided Gaussian tail probability of $\Phi(-3.5) \approx 2.3 \times 10^{-4}$ per token.
+\end{equation}
+Here $3.5\sigma$ sets a \emph{per-target} one-sided Gaussian tail probability of $\Phi(-3.5) \approx 2.33 \times 10^{-4}$ for any fixed needle token, independent of $T_k$ (rather than a sequence-wide simultaneous union bound across all $T_k$ tokens, which would require $\sqrt{2\ln(T_k/\delta)} \approx 5.5\sigma$ at 256K).
 
 \paragraph{Monopole dispersion and posterior mass bounds.}
 Under an exchangeable uniform-permutation prior on zero-sum intra-cell residuals $\{\Delta v_i\}_{i \in \mathcal{I}_c}$, the exact expected squared tilt norm relative to $v_{\text{ref}}^2$ is $\frac{N}{N-1}\sum_{i \in \mathcal{I}_c}(p_{c,g,i}^{(1)} - \frac{1}{N})^2 \nu_{1,c}^2 \le \nu_{1,c}^2$. Replacing $\frac{N}{N-1}$ with the stronger factor $N$ and capping at the exchangeable-prior ceiling $1$ gives
-\begin{equation*}
+\begin{equation}
+  \label{eq:gamma}
   \gamma_{c,g} = \min\!\left(\sqrt{N \sum_{i \in \mathcal{I}_c} \left(p_{c,g,i}^{(1)} - \frac{1}{N}\right)^2 + \bar{\sigma}_{1,c,g}^2},\; 1\right) \in [0, 1].
-\end{equation*}
-When a cell is flat ($p_{c,g,i}^{(1)} \approx 1/N$ and small $\bar{\sigma}_{1,c,g}$), $\gamma_{c,g} \to 0$ certifies that $\bar{v}_c$ is accurate. The additive $+\bar{\sigma}_{1,c,g}^2$ term accounts for first-order intra-cell weight perturbation under coarse-key logit noise, keeping cells that only appear flat at 2-bit resolution out of the Monopole tier. The factor $N$ enforces the deterministic Cauchy-Schwarz bound under arbitrary intra-cell correlation in the unsaturated regime ($\gamma_{c,g} < 1$), before saturating at the exchangeable-prior ceiling $\gamma_{c,g} = 1$.
+\end{equation}
+When a cell is flat ($p_{c,g,i}^{(1)} \approx 1/N$ and small $\bar{\sigma}_{1,c,g}$), $\gamma_{c,g} \to 0$ certifies that $\bar{v}_c$ is accurate. For $+\bar{\sigma}_{1,c,g}^2$, at uniform Pass-1 weights $p_{c,g,i}^{(1)} = 1/N$, a first-order softmax perturbation $\delta p_i \approx \frac{1}{N}(\epsilon_i - \bar{\epsilon})$ under i.i.d.\ logit noise $\epsilon_i \sim \mathcal{N}(0, \bar{\sigma}_{1,c,g}^2)$ yields $N\,\mathbb{E}[\sum_{i=1}^N \delta p_i^2] = \frac{N-1}{N}\bar{\sigma}_{1,c,g}^2 \le \bar{\sigma}_{1,c,g}^2$, keeping cells that only appear flat at 2-bit resolution out of the Monopole tier. The factor $N$ enforces the deterministic Cauchy-Schwarz bound under arbitrary intra-cell correlation in the unsaturated regime ($\gamma_{c,g} < 1$), before saturating at the exchangeable-prior ceiling $\gamma_{c,g} = 1$.
 
 Merging $\{\ell_{c,g}\}_{c=1}^C$ across all $C$ far cells with the uncompressed-window state gives global log-max $m_{\text{est},g}$ and shifted normalizer $l_{\text{est},g}$. Expected cell mass is $\hat{p}_{c,g} = \exp(\ell_{c,g} - m_{\text{est},g}) / l_{\text{est},g}$. Adding one worst-case $3.5\sigma$ needle mass $e^{U_{c,g}}$ to numerator and denominator yields the self-normalized posterior mass bound
-\begin{equation*}
+\begin{equation}
+  \label{eq:ptight}
   \bar{p}_{c,g}^{\text{tight}} = \frac{\exp(\ell_{c,g} - m_{\text{est},g}) + \exp(U_{c,g} - m_{\text{est},g})}{l_{\text{est},g} + \exp(U_{c,g} - m_{\text{est},g})} \in (0, 1].
-\end{equation*}
+\end{equation}
 
-\paragraph{Output-weighted GQA coordination.}
-Independent per-head routing forces Pass 2 to read the union of active cells across all $G$ heads, while uniform averaging dilutes one active head by $G$. Let $W_O^{(g)}$ denote the columns of the pretrained output projection $W_O$ for query head $g$. We weight each head by its RMS-normalized Frobenius norm:
-\begin{equation*}
-  \omega_g = \frac{\|W_O^{(g)}\|_F}{\sqrt{\frac{1}{G}\sum_{g'=1}^G \|W_O^{(g')}\|_F^2}}, \qquad \frac{1}{G}\sum_{g=1}^G \omega_g^2 = 1.
-\end{equation*}
-All $G$ heads share one cell decision per KV head. Group-RMS proxies govern Prune and Monopole, arithmetic mean $\tilde{p}_c^{\text{GQA}}$ sets the Monopole budget, and $\omega_g$-weighted group-max protects the needle guard and Tier-2 promotion:
-\begin{equation*}
+\paragraph{Output-weighted GQA coordination and residual-stream scaling.}
+Independent per-head routing forces Pass 2 to read the union of active cells across all $G$ heads, while uniform averaging dilutes one active head by $G$. Let $W_O^{(g)}$ denote the columns of the pretrained output projection $W_O$ for query head $g$. For an isotropic attention perturbation $\Delta o_g = \hat{o}_g - o_g^{(2)}$, the expected squared residual-stream perturbation is $\mathbb{E}[\|\Delta o_g W_O^{(g)}\|_2^2] = \frac{1}{D}\|W_O^{(g)}\|_F^2 \|\Delta o_g\|_2^2$. Normalizing cell norms by $v_{\text{ref}}$ and weighting each head by its RMS-normalized Frobenius norm
+\begin{equation}
+  \label{eq:omega}
+  \omega_g = \frac{\|W_O^{(g)}\|_F}{\sqrt{\frac{1}{G}\sum_{g'=1}^G \|W_O^{(g')}\|_F^2}}, \qquad \frac{1}{G}\sum_{g=1}^G \omega_g^2 = 1,
+\end{equation}
+therefore controls downstream residual-stream perturbation rather than head-relative error $\|\Delta o_g\|_2 / \|o_g\|_2$ (which inflates by $v_{\text{ref}} / \|o_g\|_2$ on diffuse or low-norm heads even when residual-stream error remains well within $\varepsilon$). All $G$ heads share one cell decision per KV head via
+\begin{equation}
+  \label{eq:gqa_proxies}
   \begin{aligned}
     \hat{p}_c^{\text{GQA}} &= \sqrt{\frac{1}{G}\sum_{g=1}^G (\omega_g \hat{p}_{c,g})^2}, \qquad \tilde{p}_c^{\text{GQA}} = \frac{1}{G}\sum_{g=1}^G \omega_g \hat{p}_{c,g}, \\
     \hat{m}_c^{\text{GQA}} &= \sqrt{\frac{1}{G}\sum_{g=1}^G (\omega_g \hat{p}_{c,g} \gamma_{c,g})^2}.
   \end{aligned}
-\end{equation*}
+\end{equation}
 
 \paragraph{Four-tier stopping inequalities.}
-Because $\nu_{\max,c}$ and $\nu_{1,c}$ are normalized by $v_{\text{ref}}$, one tolerance $\varepsilon$ (\emph{accurate}: $0.03$, \emph{balanced}: $0.10$, \emph{fast}: $0.20$) controls dimensionless output error. Every cell $c \in \{1, \dots, C\}$ is classified locally with no sorting or global active-cell barrier. After pruning negligible cells, we test Tier-2 before Monopole so cells with high coarse-key uncertainty promote to 4-bit keys rather than trusting noisy 2-bit weights to certify centroid averaging:
+One dimensionless tolerance $\varepsilon$ (\emph{accurate}: $0.03$, \emph{balanced}: $0.10$, \emph{fast}: $0.20$) classifies every cell $c \in \{1, \dots, C\}$ locally with no sorting or global active-cell barrier. After pruning negligible cells, we test Tier-2 before Monopole so cells with high coarse-key uncertainty promote to 4-bit keys rather than trusting noisy 2-bit weights to certify centroid averaging:
 \begin{enumerate}
   \item \textbf{Prune:}
-  \begin{equation*}
+  \begin{equation}
+    \label{eq:rule_prune}
     \big(\hat{p}_c^{\text{GQA}}\,\nu_{\max,c} \le \tfrac{0.25\,\varepsilon}{C}\big) \;\wedge\; \big(\max_g(\omega_g\,\bar{p}_{c,g}^{\text{tight}})\,\nu_{\max,c} \le 0.25\,\varepsilon\big).
-  \end{equation*}
-  The $1/C$ bound caps aggregate pruned error across $C$ cells at $0.25\,\varepsilon$, while the $3.5\sigma$ guard protects rare needles.
-  \item \textbf{Tier-2:} Among non-pruned cells,
-  \begin{equation*}
-    \kappa_{\text{T2}} \cdot \max_g\!\left(\omega_g\,\bar{p}_{c,g}^{\text{tight}}\,\bar{\sigma}_{1,c,g}\,\big(\nu_{1,c} + 2(1 - \hat{p}_{c,g})\nu_{\max,c}\big)\right) > \varepsilon, \qquad \kappa_{\text{T2}} = 2\sqrt{2\ln N} \approx 5.27.
-  \end{equation*}
-  The factor $2\sqrt{2\ln N}$ bounds the two-sided range of $N$ Gaussian logit residuals. Inside the parentheses, $\nu_{1,c}$ bounds intra-cell tilt and $2(1 - \hat{p}_{c,g})\nu_{\max,c}$ bounds inter-cell mass shift. Unlike Prune and Monopole (whose $1/C$ and $\tilde{p}_c^{\text{GQA}}$ terms bound aggregate error summed across all $C$ cells), Tier-2 promotion is a per-cell high-influence guard rather than a globally summed worst-case certificate across $C$ cells.
+  \end{equation}
+  \item \textbf{Tier-2:} Among non-pruned cells, with $\kappa_{\text{T2}} = 2\sqrt{2\ln N} \approx 5.27$,
+  \begin{equation}
+    \label{eq:rule_t2}
+    \kappa_{\text{T2}} \cdot \max_g\!\left(\omega_g\,\bar{p}_{c,g}^{\text{tight}}\,\bar{\sigma}_{1,c,g}\,\big(\nu_{1,c} + 2(1 - \hat{p}_{c,g})\nu_{\max,c}\big)\right) > \varepsilon.
+  \end{equation}
   \item \textbf{Monopole:} Among non-pruned, non-Tier-2 cells,
-  \begin{equation*}
+  \begin{equation}
+    \label{eq:rule_mo}
     \hat{m}_c^{\text{GQA}}\,\nu_{1,c} \;\le\; \varepsilon\!\left(\tilde{p}_c^{\text{GQA}} + \frac{1}{C}\right).
-  \end{equation*}
-  Because $\sum_c \hat{p}_{c,g} \le 1$ and $\frac{1}{G}\sum_g \omega_g \le 1$ by Cauchy-Schwarz, $\sum_c \tilde{p}_c^{\text{GQA}} \le 1$. Aggregate GQA-RMS Monopole error stays within $2\varepsilon$ without a global synchronization pass.
+  \end{equation}
   \item \textbf{Tier-1:} All remaining active cells.
 \end{enumerate}
+
+\begin{proposition}[Local Single-$\varepsilon$ Stopping Guarantees]
+\label{prop:stopping}
+Under rules \eqref{eq:rule_prune}--\eqref{eq:rule_mo} evaluated locally per cell $c \in \{1, \dots, C\}$:
+\begin{enumerate}
+  \item \textbf{Prune aggregate and per-head bounds:} Summing \eqref{eq:rule_prune} over $\mathcal{T}_{\text{prn}}$ gives the GQA-RMS bound $\sum_{c \in \mathcal{T}_{\text{prn}}} \hat{p}_c^{\text{GQA}}\nu_{\max,c} \le 0.25\,\varepsilon$, while any single active head $g$ satisfies $\sum_{c \in \mathcal{T}_{\text{prn}}} \omega_g \hat{p}_{c,g}\nu_{\max,c} \le 0.25\sqrt{G}\,\varepsilon$. The second clause enforces a per-cell, per-target $3.5\sigma$ needle guard $\le 0.25\,\varepsilon$ (approximating $\|\bar{v}_{c,g}^{\text{att}} - \hat{o}_g\|_2 / v_{\text{ref}}$ via $\nu_{\max,c}$ rather than $\nu_{\max,c} + \|\hat{o}_g\|_2 / v_{\text{ref}}$, which assumes near-zero-value cells $\nu_{\max,c} \approx 0$ do not carry large mass).
+  \item \textbf{Tier-2 first-order Jacobian guard:} Under homogeneous intra-cell key residuals ($e_i \approx \bar{\rho}_{1,c}$), \eqref{eq:rule_t2} is a per-cell guard on the first-order coarse-key output error in \eqref{eq:perturb} (not a globally summed certificate across $C$ cells).
+  \item \textbf{Monopole aggregate proxy bound:} Summing \eqref{eq:rule_mo} over $\mathcal{T}_{\text{mo}}$ gives $\sum_{c \in \mathcal{T}_{\text{mo}}} \hat{m}_c^{\text{GQA}}\nu_{1,c} \le 2\varepsilon$ without global synchronization. For a single active head ($\omega_1 = 1$), \eqref{eq:rule_mo} becomes $\hat{p}_{c,1}\gamma_{c,1}\nu_{1,c} \le \varepsilon(\hat{p}_{c,1}/\sqrt{G} + \sqrt{G}/C)$, which is stricter by $\sqrt{G}$ on high-mass cells ($\hat{p}_{c,1} \gg G/C$) and looser by $\sqrt{G}$ on negligible-mass cells. Coarse-key mass shift on Monopole cells is guarded per cell by \eqref{eq:rule_t2}.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) Since $|\mathcal{T}_{\text{prn}}| \le C$, summing $\hat{p}_c^{\text{GQA}}\nu_{\max,c} \le 0.25\,\varepsilon / C$ gives $0.25\,\varepsilon$; by definition of RMS in \eqref{eq:gqa_proxies}, $\omega_g \hat{p}_{c,g} \le \sqrt{G}\,\hat{p}_c^{\text{GQA}}$, giving the single-head factor $\sqrt{G}$.
+(2) Differentiating $p_{c,g}$ with respect to $\ell_{c,g}$ gives $\partial p_{c,g}/\partial \ell_{c,g} = p_{c,g}(1 - p_{c,g})$, which paired with $|\Delta\ell_{c,g}| \le \max_i |\Delta s_i| \sim \sqrt{2\ln N}\,\bar{\sigma}_{1,c,g}$ and $\|\bar{v}_{c,g}^{(1)} - \hat{o}_g\|_2 / v_{\text{ref}} \le \nu_{\max,c} + \|\hat{o}_g\|_2 / v_{\text{ref}} \approx 2\nu_{\max,c}$ yields the inter-cell mass-shift term $2(1 - \hat{p}_{c,g})\nu_{\max,c}$ (shrinking if Esscher pushes $\hat{p}_{c,g} \to 1$). Inside a cell, the softmax Jacobian satisfies $\sum_i |\delta p_{c,g,i}| \le \sum_i p_i |\Delta s_i - \mathbb{E}_p[\Delta s]| \le \frac{1}{2}(\max_i \Delta s_i - \min_i \Delta s_i) \sim \sqrt{2\ln N}\,\bar{\sigma}_{1,c,g}$ by Popoviciu's inequality; under the exchangeable prior ($\|\delta p\|_2 \le \|\delta p\|_1$), multiplying by $\nu_{1,c}$ and applying $\kappa_{\text{T2}} = 2\sqrt{2\ln N}$ across both terms retains a $2\times$ safety margin and yields \eqref{eq:rule_t2}.
+(3) By Cauchy-Schwarz, $\frac{1}{G}\sum_g \omega_g \le (\frac{1}{G}\sum_g \omega_g^2)^{1/2} = 1$, and $\sum_{c=1}^C \hat{p}_{c,g} \le 1$, so $\sum_{c \in \mathcal{T}_{\text{mo}}} \tilde{p}_c^{\text{GQA}} \le 1$ and $\sum_{c \in \mathcal{T}_{\text{mo}}} (\tilde{p}_c^{\text{GQA}} + 1/C) \le 2$. Substituting $\hat{m}_c^{\text{GQA}} = \hat{p}_{c,1}\gamma_{c,1}/\sqrt{G}$ and $\tilde{p}_c^{\text{GQA}} = \hat{p}_{c,1}/G$ yields the single-head inequality.
+\end{proof}
+
+\noindent\emph{Remark.} If a single outlier token inside cell $c$ has $e_{i^*} \gg \bar{\rho}_{1,c}$, the cell RMS $\bar{\sigma}_{1,c,g}$ can underestimate its residual by up to $\sqrt{N}$; storing $\max_{i \in \mathcal{I}_c} e_i$ in place of $\bar{\rho}_{1,c}$ would tighten worst-case Tier-2 promotion at zero extra storage.
 
 \paragraph{Assembly and paging.}
 Pass 1 caches intra-cell weights $p_{c,g,i}^{(1)}$, cell log-sum-exp $\ell_{c,g}$, and centroid dot products $\langle \hat{q}_g, \bar{k}_c\rangle$. Tier-1 cells then read only $\bar{v}_c$ and centered 4-bit values in Pass 2 without reloading coarse keys. Only Tier-2 cells reload coarse keys and $s_{K,i}$ alongside fine keys to compute 4-bit logits. Writing $s_{i,g} = \langle \hat{q}_g, \tilde{k}_i\rangle$ for $i \in \mathcal{E}$, the output merges $\mathcal{E}$ with the three active tiers:
@@ -453,16 +526,16 @@ Each completed 512-token super-block packs causally from past statistics ($v_{\t
 \section{Internal Diagnostics and Ablations}
 \label{sec:diagnostics}
 
-We first validate how IsoCast's four-tier filtration behaves in practice and isolate the contribution of each mathematical component on Qwen3-30B-A3B-Instruct-2507 (48 layers, $H_q = 32$, $H_{kv} = 4$, $G = 8$, full RoPE with $D = D_{\text{rot}} = 128$, so $\Pi = I$; evaluated across 6 sampled layers 0, 9, 19, 28, 38, 47 at $B = 8$ stratified streams; protocol in Appendix~\ref{app:protocol}).
+We first validate how IsoCast's four-tier filtration behaves in practice and isolate the contribution of each mathematical component on Qwen3-30B-A3B-Instruct-2507 (48 layers, $H_q = 32$, $H_{kv} = 4$, $G = 8$, full RoPE with $D = D_{\text{rot}} = 128$, so $\Pi = I$). Single-layer diagnostics evaluate 6 evenly spaced layers (0, 9, 19, 28, 38, 47) across $B = 8$ stratified streams drawn from a concatenated MultiHopRAG and GovReport corpus (at 128K and 256K, the 8 streams are sliced from 4 and 2 distinct source documents, respectively, matching Table~\ref{tab:paged_decode}; protocol in Appendix~\ref{app:protocol}).
 
 \subsection{Tier Occupancy and Effective Bandwidth}
 \label{sec:occupancy}
 
-Table~\ref{tab:tier_occupancy} and Figure~\ref{fig:tier_occupancy} show how the single tolerance $\varepsilon$ shifts far cells across tiers from 8K to 256K. At 256K under the default \emph{balanced} preset ($\varepsilon = 0.10$), IsoCast routes \textbf{55.6\%} of far cells to Prune and \textbf{21.1\%} to Monopole (76.7\% combined), leaving \textbf{22.5\%} in Tier-1 and only \textbf{0.8\%} in Tier-2. This cuts far-cell read traffic to \textbf{63.6 B/tok} (a \textbf{2.26$\times$} reduction vs.\ 144.0 B/tok dense 4-bit) and total read traffic including the uncompressed BF16 window $\mathcal{E}$ to \textbf{64.3 B/tok} (\textbf{2.24$\times$} vs.\ 144.0 B/tok), while preserving 0.0187 mean relative $L_2$ error (0.9931 worst-head cosine). Across individual layers at 256K (Table~\ref{tab:per_layer_256k}), even the most diffuse layer (layer 0) reads only 88.5 B/tok (55.5\% Tier-1, 34.9\% Monopole), while deeper sampled layers (layers 19--47) prune 51.4\%--80.0\% of cells (53.2--61.3 B/tok; 67.4\%--80.0\% on layers 19, 28, and 47). The 32K worst-head plateau in Table~\ref{tab:tier_occupancy} (0.421--0.424 across all three $\varepsilon$ presets; similarly invariant across $\varepsilon = 0$ through \emph{fast} at 0.331--0.334 in live kernels, where MW-NVFP4 (4o6k)$^*$ reaches 0.86) reflects the 4-bit $\mathcal{F}_2$ codec floor on one specific captured head rather than routing error.
+Table~\ref{tab:tier_occupancy} and Figure~\ref{fig:tier_occupancy} show how the single tolerance $\varepsilon$ shifts far cells across tiers from 8K to 256K, measured against dense per-KV-head read volumes at $D = 128$: 512.0 B/tok for BF16, 264.0 B/tok for per-token per-head FP8 (256 B values + 8 B FP32 scales), and 144.0 B/tok for block-16 microscaled 4-bit caches (128 B 4-bit $K,V$ + 16 B FP8 scales). At 256K under the default \emph{balanced} preset ($\varepsilon = 0.10$), IsoCast routes \textbf{55.6\%} of far cells to Prune and \textbf{21.1\%} to Monopole---76.7\% combined---leaving \textbf{22.5\%} in Tier-1 and \textbf{0.8\%} in Tier-2. Far-cell read traffic drops to \textbf{63.6 B/tok}, a \textbf{2.26$\times$} reduction over 144.0 B/tok dense 4-bit caches, and total read traffic including the uncompressed BF16 window $\mathcal{E}$ is \textbf{64.3 B/tok} (\textbf{2.24$\times$} lower), at 0.0187 mean relative $L_2$ error (RL2). Per-layer behavior at 256K (Table~\ref{tab:per_layer_256k}) tracks attention sparsity: the most diffuse layer, layer 0, reads 88.5 B/tok (55.5\% Tier-1, 34.9\% Monopole), whereas deeper sampled layers (19--47) prune 51.4\%--80.0\% of cells and read 53.2--61.3 B/tok. At 32K, the worst-head RL2 error plateaus at 0.421--0.424 across all three $\varepsilon$ presets spanning a $6.7\times$ tolerance range, indicating that a single captured head hits the 4-bit $\mathcal{F}_2$ codec floor rather than routing error.
 
-\begin{table}[t]
+\begin{table}[ht]
 \centering
-\caption{IsoCast per-tier cell occupancy (\%), effective far-cell and total read traffic (B/tok per KV head, kernel-exact with Tier-2 MSB+scale reload), and single-layer relative $L_2$ error vs.\ FP32 attention across 8K--256K contexts ($B = 8$, 6 sampled layers; FP32 reference simulator, whereas Table~\ref{tab:single_layer_rl2} reports live BF16-output CUDA kernels).}
+\caption{IsoCast per-tier cell occupancy (\%), effective far-cell and total read traffic (B/tok per KV head, kernel-exact with Tier-2 MSB+scale reload), and single-layer relative $L_2$ error (RL2) vs.\ FP32 attention across 8K--256K contexts ($B = 8$ streams from 8, 8, 8, 8, 4, and 2 distinct source documents, 6 sampled layers; FP32 reference simulator, whereas Table~\ref{tab:single_layer_rl2} reports live BF16-output CUDA kernels).}
 \label{tab:tier_occupancy}
 \input{tables/table_tier_occupancy.tex}
 \end{table}
@@ -477,12 +550,12 @@ Table~\ref{tab:tier_occupancy} and Figure~\ref{fig:tier_occupancy} show how the 
 \subsection{Component Ablation}
 \label{sec:ablation}
 
-Table~\ref{tab:component_ablation} and Figure~\ref{fig:component_ablation} disable one mechanism at a time at $\varepsilon = 0.10$ (\emph{balanced}) across 64K and 256K contexts (bandwidth deltas computed from unrounded means):
+Table~\ref{tab:component_ablation} and Figure~\ref{fig:component_ablation} disable one mechanism at a time at $\varepsilon = 0.10$ (\emph{balanced}) across 64K and 256K contexts (every transition below is reported from full IsoCast to the ablated variant):
 \begin{itemize}
-  \item \textbf{Dual-gauge isometry ($\lambda = 1$)} has the largest combined impact on accuracy and efficiency: removing it increases mean relative $L_2$ error by \textbf{+45\% / +58\%} (0.0185 to 0.0268 at 64K; 0.0187 to 0.0295 at 256K) and inflates Tier-2 promotion \textbf{6.3$\times$--6.7$\times$} (2.7\% to 18.2\% at 64K, +17.1 B/tok; 0.8\% to 4.8\% at 256K, +4.3 B/tok). That surge in 4-bit Tier-2 fallback temporarily masks one 64K worst head (0.1954 to 0.1556) at +24\% extra bandwidth, before 256K worst-head error more than doubles (0.1209 to 0.2570).
-  \item \textbf{Phase-coherent clustering} (vs.\ contiguous 32-token blocks) cuts mean error by \textbf{20\%--21\%} (0.0230 to 0.0185 at 64K; 0.0236 to 0.0187 at 256K) and trims 3.3--4.0 B/tok. Within clustering, disabling joint value features ($\lambda_v = 0$) worsens worst-head error (0.195 to 0.228 at 64K; 0.121 to 0.147 at 256K), and disabling Gaussian rotary phase weights ($w_j = 1$) spikes 64K worst-head error from 0.195 to 0.265.
-  \item \textbf{Worst-head tail stabilizers:} Like $\lambda_v$ and $w_j$, \textbf{Esscher debiasing} (0.208 to 0.195 at 64K; 0.138 to 0.121 at 256K at a 0.5--1.2 B/tok / 0.8\%--1.6\% read-traffic cost and zero extra storage) and \textbf{$W_O$-weighted GQA ($\omega_g$)} (0.128 to 0.121 worst-head error and $-0.2$ B/tok at 256K with zero added parameters) primarily guard worst-head tail error while leaving average error within 0.0011.
-  \item \textbf{Monopole tier} is the primary bandwidth lever beyond pruning: removing it (3-tier cascade) raises far read traffic by \textbf{+32\%} at 64K (72.4 to 95.3 B/tok) and \textbf{+22\%} at 256K (63.6 to 77.5 B/tok). Removing Prune adds 2.7--4.4 B/tok while slightly degrading accuracy by admitting noisy far tails.
+  \item \textbf{Dual-gauge isometry (removing $\lambda$, i.e., $\lambda = \mathbf{1}$)} has the largest combined impact on accuracy and efficiency: removing it increases mean RL2 by \textbf{+45\% / +58\%} (0.0185 to 0.0268 at 64K; 0.0187 to 0.0295 at 256K) and raises far read traffic by +17.1 B/tok (+24\%, 72.4 to 89.6 B/tok) at 64K and +4.3 B/tok (63.6 to 67.9 B/tok) at 256K due to heavier 4-bit Tier-2 fallback. At 64K, that extra Tier-2 fallback temporarily lowers one worst head (0.1954 to 0.1556) at +24\% read traffic, whereas at 256K worst-head error more than doubles (0.1209 to 0.2570).
+  \item \textbf{Phase-coherent clustering:} Replacing clustered cells with contiguous 32-token blocks increases mean RL2 by \textbf{+24\% / +26\%} (0.0185 to 0.0230 at 64K; 0.0187 to 0.0236 at 256K) and adds 3.3--4.0 B/tok of far read traffic. Within clustering, removing joint value features ($\lambda_v = 0$) raises worst-head RL2 (0.195 to 0.228 at 64K; 0.121 to 0.147 at 256K), and removing Gaussian rotary phase weights ($w_j = 1$) spikes 64K worst-head RL2 from 0.195 to 0.265.
+  \item \textbf{Worst-head tail stabilizers:} Esscher debiasing and $W_O$-weighted GQA ($\omega_g$) primarily guard worst-head tail error while leaving mean RL2 nearly unchanged (within 0.0004). Removing Esscher debiasing raises max RL2 from 0.195 to 0.208 at 64K and from 0.121 to 0.138 at 256K, while trimming only 0.5--1.2 B/tok (0.8\%--1.6\%) of read traffic at zero storage savings. Removing $\omega_g$ raises 256K max RL2 from 0.121 to 0.128 and adds 0.2 B/tok (at 64K, max RL2 is 0.193 without $\omega_g$ vs.\ 0.195 with $\omega_g$).
+  \item \textbf{Monopole and Prune tiers:} Monopole is the primary bandwidth lever beyond pruning: removing it (3-tier cascade) raises far read traffic by \textbf{+32\%} at 64K (72.4 to 95.3 B/tok) and \textbf{+22\%} at 256K (63.6 to 77.5 B/tok). Removing Prune adds 2.7--4.4 B/tok while slightly degrading accuracy by admitting noisy far tails.
 \end{itemize}
 
 \begin{table}[t]
@@ -506,34 +579,34 @@ Table~\ref{tab:component_ablation} and Figure~\ref{fig:component_ablation} disab
 \subsection{Experimental Setup}
 \label{sec:setup}
 
-We benchmark IsoCast on Qwen3-30B-A3B-Instruct-2507 (48 layers, $G = 8$, $D = 128$) across 8K--256K contexts on dual NVIDIA RTX PRO 6000 Blackwell GPUs (95.6 GiB usable VRAM per GPU, 1,792 GB/s GDDR7 at 13,365 MHz). All timed runs lock graphics clocks to \textbf{2200 MHz} after a 30-second thermal warmup (with a full 2800 MHz comparison in Appendix~\ref{app:clock}). We compare three IsoCast presets (\emph{accurate} $\varepsilon = 0.03$, \emph{balanced} $\varepsilon = 0.10$, \emph{fast} $\varepsilon = 0.20$) and dense 4-bit IsoCast ($\varepsilon = 0$, 100\% Tier-2) against \textbf{FlashInfer} BF16, \textbf{FlashInfer} per-token per-head FP8 E4M3 (FP8-TH), and \textbf{FlashInfer's Blackwell b12x backend} (BF16, block-16 microscaled NVFP4-4o6k, and NVFP4-4o6kv), alongside matched-window controls sharing IsoCast's live uncompressed window (MW-FP8-TH$^*$, MW-NVFP4-4o6k$^*$, MW-NVFP4-4o6kv$^*$, MW-NVFP4-s6$^*$), rotated block-16 4-bit quantization (MW-NVFP4$^*$ + $H_{64}$ without dual-gauge scaling, $\lambda = \mathbf{1}$), and sparse BF16 baselines (Quest and a steelman Multipole baseline given IsoCast's own dual-gauge phase-coherent clusters). Full hardware telemetry, dataset stream splits, and memory accounting appear in Appendix~\ref{app:protocol}.
+We benchmark IsoCast primarily on Qwen3-30B-A3B-Instruct-2507 (48 layers, sparse MoE, $H_q = 32$, $H_{kv} = 4$, $G = 8$, $D = 128$) across 8K--256K contexts, and verify cross-architecture generalization under the identical protocol on Llama-3.1-8B-Instruct (32 layers, dense, $H_q = 32$, $H_{kv} = 8$, $G = 4$, $D = 128$, 8K--128K native max) and Mistral-7B-Instruct-v0.3 (32 layers, dense, $H_q = 32$, $H_{kv} = 8$, $G = 4$, $D = 128$, 8K--32K native max). All experiments run on dual NVIDIA RTX PRO 6000 Blackwell GPUs (95.6 GiB usable VRAM per GPU, 1,792 GB/s GDDR7 at 13,365 MHz). All timed runs lock graphics clocks to \textbf{2200 MHz} after a 30-second thermal warmup (with a full 2800 MHz comparison on Qwen3 in Appendix~\ref{app:clock}). We compare three IsoCast presets (\emph{accurate} $\varepsilon = 0.03$, \emph{balanced} $\varepsilon = 0.10$, \emph{fast} $\varepsilon = 0.20$) and dense 4-bit IsoCast ($\varepsilon = 0$, 100\% Tier-2) against \textbf{FlashInfer} BF16, \textbf{FlashInfer} per-token per-head FP8 E4M3 (FP8-TH), and \textbf{FlashInfer's Blackwell b12x backend} (BF16 and block-16 microscaled E2M1 NVFP4 with FP8 E4M3 scales). We evaluate three NVFP4 scaling variants: \texttt{s6} applies standard $\operatorname{amax}/6$ scales to both keys and values, \texttt{4o6k} uses FlashInfer b12x's min-MSE adaptive choice between $\operatorname{amax}/4$ and $\operatorname{amax}/6$ per 16-element block on keys (with $\operatorname{amax}/6$ on values), and \texttt{4o6kv} applies adaptive $4/6$ scaling to both keys and values. To isolate quantization and routing from uncompressed-window effects, we also evaluate matched-window controls sharing IsoCast's exact sink and trailing window (MW-FP8-TH$^*$, MW-NVFP4-4o6k$^*$, MW-NVFP4-4o6kv$^*$, MW-NVFP4-s6$^*$), rotated block-16 4-bit quantization (MW-NVFP4$^*$ + $H_{64}$ without dual-gauge scaling, $\lambda = \mathbf{1}$), and sparse BF16 baselines (Quest and an enhanced flat Multipole baseline using IsoCast's dual-gauge, phase-coherent clusters). Full hardware telemetry, dataset stream splits (MultiHopRAG and GovReport), sparse-baseline specifications, and memory accounting appear in Appendix~\ref{app:protocol}.
 
 \subsection{Live 48-Layer Decode Accuracy and Multi-Needle Retrieval}
 \label{sec:accuracy}
 
-Table~\ref{tab:live_accuracy} and Figure~\ref{fig:kl_divergence} evaluate teacher-forced live 48-layer decoding across 29 strictly disjoint GovReport spans (8K--256K; $n = 5, 5, 4, 3, 6, 6$ spans per length; 63 scored next-token transitions per span, 1,827 total; stratified modulo-512 tail offsets covering both post-closure windows and live super-block closures).
+Table~\ref{tab:live_accuracy} and Figure~\ref{fig:kl_divergence} evaluate teacher-forced live 48-layer decoding across 29 non-overlapping GovReport spans (8K--256K; $n = 5, 5, 4, 3, 6, 6$ spans per length; 63 scored next-token transitions per span, 1,827 total; stratified modulo-512 tail offsets covering both post-closure windows and live super-block closures).
 
 \begin{table}[t]
 \centering
-\caption{Teacher-forced live 48-layer decode fidelity relative to BF16 across 8K--256K contexts (mean $\pm$ SE across $n$ disjoint spans; BF16 reference has $\text{KL} = 0$, $\text{Top-1} = 100\%$, $\Delta\text{PPL} = 0$). Starred methods ($^*$) share IsoCast's live uncompressed window; IsoCast $\varepsilon = 0$ is dense 4-bit IsoCast.}
+\caption{Teacher-forced live 48-layer decode fidelity relative to BF16 across 8K--256K contexts (mean $\pm$ SE across $n$ non-overlapping spans; BF16 reference has $\text{KL} = 0$, $\text{Top-1} = 100\%$, $\Delta\text{PPL} = 0$). Starred methods ($^*$) share IsoCast's live uncompressed window; IsoCast $\varepsilon = 0$ is dense 4-bit IsoCast.}
 \label{tab:live_accuracy}
 \input{tables/table_live_accuracy.tex}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[ht]
   \centering
   \isofig{figures/kl_divergence.png}
   \caption{Live 48-layer decode KL divergence relative to BF16 across 8K--256K contexts (\textbf{logarithmic Y-axis}, $10\times$ per decade; Top-1 and $\Delta\text{PPL}$ curves appear in Figures~\ref{fig:top1_agreement}--\ref{fig:delta_ppl}).}
   \label{fig:kl_divergence}
 \end{figure}
 
-Across 16K--256K contexts, IsoCast \emph{balanced} stays below FlashInfer FP8-TH in KL divergence, cutting 256K KL by \textbf{4.0$\times$} versus FP8-TH and by \textbf{16.0$\times$--16.2$\times$} versus native FlashInfer b12x NVFP4 (4o6k / 4o6kv), while achieving \textbf{98.1\%} (371/378) Top-1 agreement (vs.\ 95.2\% for FP8-TH and 91.8\%--92.3\% for NVFP4). Removing uncompressed-window differences still leaves IsoCast \emph{balanced} \textbf{1.4$\times$--4.1$\times$} lower in KL than matched-window MW-NVFP4$^*$ controls across 8K--256K (\textbf{3.6$\times$--4.1$\times$} at 256K). With $n = 6$ spans at 256K, KL orders strictly monotonically across presets ($\varepsilon = 0$: 1.74 < \emph{accurate}: 1.78 < \emph{balanced}: 2.13 < \emph{fast}: 2.44 $\times 10^{-3}$ nats/tok), with dense $\varepsilon = 0$ and \emph{accurate} edging out matched-window 8-bit MW-FP8-TH$^*$ ($1.88 \times 10^{-3}$) at $1.76\times$ smaller KV memory.
+Across 16K--256K contexts, IsoCast \emph{balanced} stays below FlashInfer FP8-TH in KL divergence, cutting 256K KL by \textbf{4.0$\times$} versus FP8-TH and by \textbf{16.0$\times$--16.2$\times$} versus native FlashInfer b12x NVFP4 (4o6k / 4o6kv), while achieving \textbf{98.1\%} (371/378) Top-1 agreement (vs.\ 95.2\% for FP8-TH and 91.8\%--92.3\% for NVFP4). Removing uncompressed-window differences still leaves IsoCast \emph{balanced} \textbf{1.4$\times$--4.1$\times$} lower in KL than matched-window MW-NVFP4$^*$ controls across 8K--256K (\textbf{3.6$\times$--4.1$\times$} at 256K). With $n = 6$ spans at 256K, KL orders monotonically across presets ($\varepsilon = 0$: 1.74 < \emph{accurate}: 1.78 < \emph{balanced}: 2.13 < \emph{fast}: 2.44 $\times 10^{-3}$ nats/tok), with dense $\varepsilon = 0$ and \emph{accurate} edging out matched-window 8-bit MW-FP8-TH$^*$ ($1.88 \times 10^{-3}$) at $1.76\times$ smaller KV memory.
 
-To verify that 2-bit screening and the $3.5\sigma$ needle guard never drop rare retrieval targets during free-running generation, Table~\ref{tab:niah_retrieval} evaluates single-needle (NIAH-S) and 4-needle (NIAH-MV) passkey retrieval at 32K--128K (28 trials, 70 total needles placed strictly inside compressed far cells $[4, \text{far\_end})$ at stratified depths, decoded greedily up to 96 tokens with regex boundary matching). Both IsoCast \emph{balanced} and \emph{fast} achieve \textbf{100.0\% (70/70)} exact recall, matching BF16, FP8-TH, and NVFP4.
+To verify that 2-bit screening and the $3.5\sigma$ needle guard never drop rare retrieval targets during free-running generation, Table~\ref{tab:niah_retrieval} evaluates single-needle (NIAH-S) and 4-needle (NIAH-MV) needle-in-a-haystack (NIAH) passkey retrieval at 32K--128K over a reverse-ordered GovReport haystack disjoint from all other benchmarks. Across 28 trials (70 total needles placed exclusively inside compressed far cells $[4, T_{\text{far}})$ at stratified depths, where $T_{\text{far}}$ is the end of the last closed super-block, decoded greedily up to 96 tokens with regex boundary matching), both IsoCast \emph{balanced} and \emph{fast} achieve \textbf{100.0\% (70/70)} exact recall, matching BF16, FP8-TH, and NVFP4.
 
 \begin{table}[t]
 \centering
-\caption{Free-running needle-in-a-haystack retrieval recall (\%) for single-needle (NIAH-S) and 4-needle (NIAH-MV) tasks strictly inside compressed far cells.}
+\caption{Free-running needle-in-a-haystack (NIAH) retrieval recall (\%) for single-needle (NIAH-S) and 4-needle (NIAH-MV) tasks placed exclusively inside compressed far cells $[4, T_{\text{far}})$.}
 \label{tab:niah_retrieval}
 \input{tables/table_niah_retrieval.tex}
 \end{table}
@@ -545,18 +618,18 @@ Table~\ref{tab:paged_decode} reports interleaved read-only paged decode latency 
 
 \begin{table}[t]
 \centering
-\caption{Interleaved paged decode latency ($\mu\text{s}$/layer at 2200 MHz locked) and extrapolated 48-layer KV+workspace memory (GiB) against FlashInfer BF16/FP8-TH and FlashInfer b12x NVFP4 (IC = IsoCast; NVFP4 = mean of 4o6k and 4o6kv; Speedup = $\text{NVFP4} / \text{IC bal}$).}
+\caption{Interleaved paged decode latency ($\mu\text{s}$/layer at 2200 MHz locked) and extrapolated 48-layer KV+workspace memory (GiB) against FlashInfer BF16/FP8-TH and FlashInfer b12x NVFP4 (Docs = distinct captured documents, with extra slots sliced at 2,112-token offsets into shuffled physical pages when $\text{Docs} < B$; IC = IsoCast; NVFP4 = mean of 4o6k and 4o6kv; Speedup = $\text{NVFP4} / \text{IC bal}$).}
 \label{tab:paged_decode}
 \input{tables/table_paged_decode.tex}
 \end{table}
 
-At short, small-batch contexts (8K across batches, 16K at $B \le 8$, and 32K at $B = 1$), single-pass FlashInfer b12x NVFP4 remains $1.03\times$--$1.55\times$ faster than IsoCast \emph{balanced} due to IsoCast's two-pass screening floor. Once context length or batch size amortizes that floor, IsoCast \emph{balanced} beats tuned FlashInfer b12x NVFP4 from 16K $B = 16$ (\textbf{1.09$\times$}) and 32K $B \ge 8$ (\textbf{1.09$\times$--1.19$\times$}) across all 64K--256K regimes (\textbf{1.11$\times$--1.55$\times$}; \emph{fast} up to \textbf{1.65$\times$}), reaches \textbf{1.45$\times$} (\emph{fast} \textbf{1.56$\times$}) on Ragged $B = 8$, and runs up to \textbf{2.38$\times$} faster than FlashInfer FP8-TH. Across all 48 layers at 256K $B = 16$, attention decode time drops from 244.4 ms (BF16) and 86.8 ms (NVFP4) to \textbf{56.0 ms} (IsoCast \emph{balanced}), saving \textbf{30.8 ms per decode step}. Including amortized cache-cold append and 512-token super-block closure overhead (Table~\ref{tab:append_closure}), net read+write break-even remains at 16K $B = 16$ ($1.01\times$) and 32K $B \ge 8$ ($1.03\times$--$1.14\times$), retaining a \textbf{1.54$\times$} net speedup at 256K $B = 16$ and \textbf{1.41$\times$} on Ragged $B = 8$. Across 8K--256K prefill (Table~\ref{tab:prefill_ttft}), IsoCast adds 15.9--96.0 ms of isolated packing time (0.0\%--4.2\% end-to-end TTFT overhead vs.\ FlashInfer BF16) while shrinking 256K steady-state KV+workspace memory by \textbf{3.38$\times$} vs.\ BF16 and \textbf{1.76$\times$} vs.\ FP8-TH (+6.4\% vs.\ NVFP4).
+At short, small-batch contexts (8K across batches, 16K at $B \le 8$, and 32K at $B = 1$), single-pass FlashInfer b12x NVFP4 remains $1.03\times$--$1.55\times$ faster than IsoCast \emph{balanced} due to IsoCast's two-pass screening floor. Once context length or batch size amortizes this floor, IsoCast \emph{balanced} outperforms tuned FlashInfer b12x NVFP4 starting at 16K $B = 16$ (\textbf{1.09$\times$}) and 32K $B \ge 8$ (\textbf{1.09$\times$--1.19$\times$}), reaching \textbf{1.11$\times$--1.55$\times$} across 64K--256K (up to \textbf{1.65$\times$} for \emph{fast}) and \textbf{1.45$\times$} on Ragged $B = 8$ (\textbf{1.56$\times$} for \emph{fast}), while running up to \textbf{2.38$\times$} faster than FlashInfer FP8-TH. Across all 48 layers at 256K $B = 16$, attention decode time drops from 244.4 ms (BF16) and 86.8 ms (NVFP4) to \textbf{56.0 ms} (IsoCast \emph{balanced}), saving \textbf{30.8 ms per decode step}. Including amortized cache-cold fused append and 512-token super-block closure overhead from standalone kernel-level microbenchmarks (Table~\ref{tab:append_closure}), IsoCast retains a net read+write speedup on every configuration where it wins read-only---including 16K $B = 16$ ($1.06\times$), 32K $B \ge 8$ ($1.07\times$--$1.17\times$), 64K $B = 1$ ($1.06\times$), \textbf{256K $B = 16$ ($1.54\times$)}, and \textbf{Ragged $B = 8$ ($1.43\times$)}---whether closures use cross-layer batching (0.46 ms request-staggered) or 1-layer-per-step layer staggering (0.24--0.28 ms, shifting amortized overhead by $< 0.45\,\mu\text{s}$/layer). Across 8K--256K prefill (Table~\ref{tab:prefill_ttft}), IsoCast adds 15.9--96.0 ms of isolated packing time (0.0\%--4.2\% end-to-end TTFT overhead vs.\ FlashInfer BF16) while shrinking 256K steady-state KV+workspace memory by \textbf{3.38$\times$} vs.\ BF16 and \textbf{1.76$\times$} vs.\ FP8-TH (+6.4\% vs.\ NVFP4).
 
-Table~\ref{tab:rotated_sparse_baselines} and Figure~\ref{fig:pareto_baselines} extend the comparison at 64K and 256K ($B = 8$) on algorithmic far-cell read traffic (B/tok) versus single-layer relative $L_2$ error (FP32 reference simulator) against rotated matched-window NVFP4 (MW-NVFP4$^*$ + $H_{64}$, $\lambda = \mathbf{1}$) and sparse BF16 caches (Quest and steelman Multipole, 528 B/tok VRAM = $3.5\times$ IsoCast's 150.25 B/tok). Even when NVFP4 is augmented with both matched-window BF16 protection and $H_{64}$ rotation (144.0 B/tok), IsoCast \emph{balanced} (72.4 / 63.6 B/tok) achieves \textbf{1.7$\times$--2.2$\times$ lower mean} and \textbf{2.3$\times$--3.5$\times$ lower worst-head} relative $L_2$ error than MW-NVFP4 (4o6k)$^*$ + $H_{64}$ (\textbf{1.7$\times$--2.6$\times$} mean and \textbf{1.6$\times$--3.9$\times$} worst-head across both rotated 4o6k and s6 variants) at \textbf{2.0$\times$--2.3$\times$ less read traffic}. Against sparse BF16 baselines at matched bandwidth, IsoCast \emph{balanced} cuts worst-head error by \textbf{3.5$\times$--3.8$\times$} vs.\ Quest-GQA top-12\% and by \textbf{2.8$\times$--3.6$\times$} vs.\ Multipole-GQA top-10\% at \textbf{3.5$\times$ smaller VRAM}. Surpassing IsoCast \emph{balanced}'s mean error with sparse BF16 requires \textbf{267.2 B/tok} at 64K (Multipole-PerHead top-25\%, $3.7\times$ IsoCast's read traffic) and \textbf{124.9--230.3 B/tok} at 256K ($2.0\times$--$3.6\times$ IsoCast's read traffic), while every sparse BF16 variant in Table~\ref{tab:rotated_sparse_baselines} still exhibits higher worst-head error than IsoCast \emph{balanced} at both 64K (0.2932--0.6979 vs.\ 0.1954) and 256K (0.1816--0.4562 vs.\ 0.1209).
+Table~\ref{tab:rotated_sparse_baselines} and Figure~\ref{fig:pareto_baselines} extend the comparison at 64K and 256K ($B = 8$) on algorithmic far-cell read traffic (B/tok) versus single-layer RL2 error (FP32 reference simulator) against rotated matched-window NVFP4 (MW-NVFP4$^*$ + $H_{64}$, $\lambda = \mathbf{1}$) and 32-token-page sparse BF16 caches (Quest and Multipole with IsoCast clusters, storing 528.0 B/tok = $3.5\times$ IsoCast's 150.25 B/tok; full selection protocol in Appendix~\ref{app:protocol}). Even when NVFP4 receives both matched-window BF16 protection and $H_{64}$ rotation (144.0 B/tok), IsoCast \emph{balanced} reads \textbf{2.0$\times$--2.3$\times$} less data (72.4 B/tok at 64K; 63.6 B/tok at 256K) while cutting mean RL2 by \textbf{1.7$\times$--2.2$\times$} and worst-head RL2 by \textbf{2.3$\times$--3.5$\times$} relative to rotated 4o6k (\textbf{1.7$\times$--2.6$\times$} mean and \textbf{1.6$\times$--3.9$\times$} worst-head across both rotated 4o6k and s6). Against sparse BF16 baselines at matched read traffic, IsoCast \emph{balanced} cuts worst-head error by \textbf{3.5$\times$--3.8$\times$} vs.\ Quest-GQA top-12\% and by \textbf{2.8$\times$--3.6$\times$} vs.\ Multipole-GQA top-10\% at \textbf{3.5$\times$ smaller VRAM}. Surpassing IsoCast \emph{balanced}'s mean error with sparse BF16 requires \textbf{267.2 B/tok} at 64K (Multipole-PerHead top-25\%, $3.7\times$ IsoCast's read traffic) and \textbf{124.9--230.3 B/tok} at 256K ($2.0\times$--$3.6\times$ IsoCast's read traffic), while every sparse BF16 variant in Table~\ref{tab:rotated_sparse_baselines} still exhibits higher worst-head error than IsoCast \emph{balanced} at both 64K (0.2932--0.6979 vs.\ 0.1954) and 256K (0.1816--0.4562 vs.\ 0.1209).
 
 \begin{table}[t]
 \centering
-\caption{Storage (B/tok), algorithmic far-cell read traffic (B/tok), and single-layer mean / worst-head relative $L_2$ error at 64K and 256K ($B = 8$, 6 sampled layers) comparing IsoCast against rotated matched-window NVFP4 ($\lambda = \mathbf{1}$) and sparse BF16 baselines (Quest and steelman Multipole).}
+\caption{Storage (B/tok), algorithmic far-cell read traffic (B/tok), and single-layer mean / worst-head relative $L_2$ error (RL2) at 64K and 256K ($B = 8$, 6 sampled layers) comparing IsoCast against rotated matched-window NVFP4 ($\lambda = \mathbf{1}$) and 32-token-page sparse BF16 baselines (Quest and flat Multipole with IsoCast clusters).}
 \label{tab:rotated_sparse_baselines}
 \input{tables/table_rotated_sparse_baselines.tex}
 \end{table}
@@ -569,6 +642,25 @@ Table~\ref{tab:rotated_sparse_baselines} and Figure~\ref{fig:pareto_baselines} e
 \end{figure}
 
 \FloatBarrier
+\subsection{Cross-Architecture Generalization}
+\label{sec:multi_model}
+
+To verify that IsoCast's single-$\varepsilon$ stopping rule and hardware speedups generalize beyond sparse MoE ($H_{kv} = 4, G = 8$) without retuning any constant, Table~\ref{tab:multi_model_summary} summarizes full end-to-end evaluations on two dense $H_{kv} = 8, G = 4$ models---Llama-3.1-8B-Instruct (8K--128K) and Mistral-7B-Instruct-v0.3 (8K--32K)---alongside Qwen3-30B-A3B at each model's maximum evaluated context length (complete per-model tables, ablations, full-model end-to-end serving curves, extended RULER tasks, and figures appear in Appendices~\ref{app:figures}--\ref{app:mistral}, Figures~\ref{fig:multi_model_speedup}--\ref{fig:mistral_kl_and_latency}).
+
+\begin{table}[t]
+\centering
+\caption{Cross-architecture summary at each model's maximum evaluated context length (2200 MHz locked; IC bal = IsoCast \emph{balanced}, $\varepsilon = 0.10$; NVFP4 and MW-4k$^*$ denote 4o6k and matched-window 4o6k; Top-1 is for IC bal; NIAH recall aggregates all 28 free-running trials / 70 needles across 32K--128K, and `---' indicates Mistral-7B's 32K native max context is excluded from 32K--128K NIAH).}
+\label{tab:multi_model_summary}
+\input{tables/table_multi_model_summary.tex}
+\end{table}
+
+On dense $H_{kv} = 8, G = 4$ models, doubling KV heads doubles bytes streamed per token relative to fixed launch overhead while halving the GQA group size $G$ reduces cross-head union inflation. Consequently, IsoCast \emph{balanced} breaks even against tuned FlashInfer b12x NVFP4 much earlier, winning already at \textbf{8K $B = 8$} (\textbf{1.20$\times$} on Llama-3.1-8B; \textbf{1.16$\times$} on Mistral-7B) and \textbf{32K $B = 1$} (\textbf{1.23$\times$} on both). Peak speedup rises to \textbf{1.96$\times$} on Llama-3.1-8B at 128K $B = 16$ (\emph{fast} \textbf{2.08$\times$}; \textbf{2.90$\times$} vs.\ FP8-TH; \textbf{5.46$\times$} vs.\ BF16; \textbf{1.87$\times$} on Ragged $B = 8$) and \textbf{1.67$\times$} on Mistral-7B at 32K $B = 16$ (\emph{fast} \textbf{1.80$\times$}; \textbf{1.53$\times$} on Ragged $B = 8$), with 0.4\%--2.2\% prefill TTFT overhead and $3.19\times$--$3.34\times$ steady-state KV compression vs.\ BF16.
+
+On Llama-3.1-8B (Tables~\ref{tab:llama_live_accuracy}--\ref{tab:llama_ruler_extended}), IsoCast \emph{balanced} routes 81.1\% of 128K far cells to Prune or Monopole (60.8 B/tok far read) and beats FlashInfer FP8-TH on 128K KL ($2.22$ vs.\ $2.73 \times 10^{-3}$ nats/tok), lowering KL by \textbf{9.6$\times$--9.8$\times$} vs.\ native NVFP4 ($21.23$--$21.62 \times 10^{-3}$) and \textbf{2.6$\times$} vs.\ MW-NVFP4-4o6k$^*$ ($5.76 \times 10^{-3}$). It also breaks the NIAH ceiling effect: both \emph{balanced} and \emph{fast} achieve \textbf{100.0\% (70/70)} free-running recall across 32K--128K (\textbf{140/140} combined across Qwen3 and Llama), whereas native and matched-window NVFP4-4o6k each drop a needle on 128K 4-needle NIAH-MV (15/16 = 93.8\%; 69/70 overall). On extended RULER tasks at 32K--64K (5-hop Variable Tracking, diffuse Common Word Extraction, and 8-key Multi-Key NIAH; Table~\ref{tab:llama_ruler_extended}, 36 free-running trials / 192 items), both IsoCast \emph{balanced} and \emph{fast} score \textbf{81.2\% (156/192)}---tracking BF16 exact (\textbf{82.3\%}, 158/192) and matching BF16's per-trial recall on 64K diffuse CWE (65.0\%, 39/60)---while outperforming FP8-TH (76.6\%, 147/192), MW-NVFP4-4o6k$^*$ (75.5\%, 145/192), and native b12x NVFP4 (70.8\%, 136/192, collapsing to 31.7\% on 64K CWE). Executing the complete 32-layer BF16 model (RMSNorm, fused QKV, RoPE, ragged KV write, attention, $W_O$, SwiGLU MLP, LM head; zero-KV floor 10.3--10.8 ms/step) inside one CUDA graph on a single 95.6 GiB GPU (Table~\ref{tab:llama_e2e_serving_tps}, Figure~\ref{fig:llama_e2e_serving_tps}), IsoCast \emph{balanced} delivers \textbf{1.41$\times$} full-model end-to-end speedup over tuned b12x NVFP4 on Ragged $B = 8$ (434.5 vs.\ 309.0 tok/s; \textbf{2.69$\times$} vs.\ BF16), \textbf{1.53$\times$} at 64K $B = 16$ (605.3 vs.\ 396.8 tok/s; \textbf{2.06$\times$} vs.\ FP8-TH; BF16 OOMs), \textbf{1.61$\times$} at 128K $B = 8$ (324.4 vs.\ 202.0 tok/s; \textbf{2.22$\times$} vs.\ FP8-TH), and \textbf{1.95$\times$} (\emph{fast} \textbf{2.05$\times$}) at 128K $B = 16$ (\textbf{388.4} / \textbf{409.4} vs.\ 199.4 tok/s, where both BF16 and FP8-TH OOM; 512-token closure amortization shifts throughput by 0.04\%).
+
+On Mistral-7B (Tables~\ref{tab:mistral_live_accuracy}--\ref{tab:mistral_rotated_sparse_baselines}), IsoCast cuts 16K--32K KL by \textbf{5.5$\times$--12.7$\times$} vs.\ native NVFP4-4o6k ($0.63$ and $1.51 \times 10^{-3}$; 99.4\%--99.6\% Top-1) and \textbf{1.2$\times$--1.9$\times$} vs.\ MW-NVFP4-4o6k$^*$, while revealing one honest failure mode on a subset of the 5 spans at 8K (producing high inter-span variance, $4.79 \pm 2.67 \times 10^{-3}$, and affecting dense $\varepsilon = 0$ identically at $4.87 \pm 2.72 \times 10^{-3}$) driven by mid-sequence massive-activation tokens perturbing 32-token cell centroids (analyzed in Section~\ref{sec:limitations} and Appendix~\ref{app:mistral}). In single-layer diagnostics on Llama-3.1-8B and Mistral-7B (Tables~\ref{tab:llama_rotated_sparse_baselines} and~\ref{tab:mistral_rotated_sparse_baselines}), rotated MW-NVFP4 (4o6k)$^*$ + $H_{64}$ achieves lower single-layer mean RL2 than IsoCast \emph{balanced} at $2.0\times$--$2.4\times$ higher far read traffic, whereas IsoCast \emph{balanced} halves read traffic while still winning on Llama 128K worst-head RL2 ($0.2870$ vs.\ $0.5939$) and live multi-layer KL. Similarly, removing dual-gauge $\lambda$ or $\omega_g$ has smaller mean-RL2 impact on these $G = 4$ dense models (Tables~\ref{tab:llama_component_ablation} and~\ref{tab:mistral_component_ablation}) than on $G = 8$ Qwen3, where stronger Q/K channel imbalance and wider GQA groups amplify their benefits.
+
+\FloatBarrier
 \section{Related Work}
 \label{sec:related}
 
@@ -579,16 +671,18 @@ Query-adaptive sparse attention filters pages or clusters via bounding boxes or 
 \section{Limitations}
 \label{sec:limitations}
 
-At short, small-batch contexts (8K across batches, 16K at $B \le 8$, and 32K at $B = 1$), IsoCast's fixed two-pass screening floor leaves single-pass dense 4-bit decoding faster. Closing a 512-token super-block also introduces a periodic packing spike once every 512 generated tokens (11.6--13.8 ms across 48 layers cold at 2200 MHz); staggered request lengths or asynchronous stream overlap can hide closures in serving, whereas synchronized batches incur the simultaneous spike.
+At short, small-batch contexts where total KV traffic does not amortize two passes ($B = 1$ at 8K--16K across all three models, plus 8K $B \le 16$, 16K $B = 8$, and 32K $B = 1$ on $H_{kv} = 4, G = 8$ Qwen3), IsoCast's fixed screening floor leaves single-pass dense 4-bit decoding faster.
 
-While Monopole dispersion $\gamma_{c,g}$ collapses flat diffuse tails to centroid-only reads, moderately diffuse layers (such as layer 0 at 256K: 55.5\% Tier-1, 88.5 B/tok) read more cells in Tier-1, narrowing---though not eliminating---IsoCast's bandwidth advantage over dense 4-bit caches. Freezing the causal dual gauge $\lambda$ on the first far super-block ($t \in [4, 515]$) also assumes early channel variance ratios remain broadly representative of the sequence; severe prefix-to-body domain shifts warrant dedicated stress testing.
+While Monopole dispersion $\gamma_{c,g}$ collapses flat diffuse tails to centroid-only reads, moderately diffuse layers with high intra-cell value variance (such as Qwen3 layer 0 at 256K: 55.5\% Tier-1, 88.5 B/tok) read more cells in Tier-1, narrowing---though not eliminating---IsoCast's bandwidth advantage over dense 4-bit caches. Freezing the causal dual gauge $\lambda$ on the first far super-block ($t \in [4, 515]$) guarantees immutable, prefix-shareable pages without recalibration, but assumes early channel-variance ratios remain broadly representative; severe prefix-to-body domain shifts warrant dedicated stress testing.
 
-Finally, our evaluation covers one 30B sparse-MoE architecture with full-RoPE $D = 128$ ($\Pi = I$) and evaluates downstream retrieval via free-running single- and multi-needle NIAH up to 128K. Extending empirical validation to dense architectures, partial-RoPE and $D = 256$ models (exercising non-identity $\Pi$), 256K NIAH, and broader multi-hop reasoning benchmarks (e.g., full RULER) remains future work.
+Cell-centered quantization also assumes each 32-token cluster is reasonably represented around its mean centroid $(\bar{k}_c, \bar{v}_c)$. As exposed on Mistral-7B (a subset of the 5 spans at 8K and layer 25 in Appendix~\ref{app:mistral}), rare mid-sequence massive-activation tokens can pull a cell's centroid away from its 31 typical tokens---degrading dense $\varepsilon = 0$ identically to routed IsoCast (and causing much larger blow-ups in centroid-approximated Multipole attention). Isolating mid-sequence massive activations without sacrificing uniform 32-token cells remains an open algorithmic improvement.
+
+Finally, our empirical evaluation covers three full-RoPE $D = 128$ models ($\Pi = I$) spanning sparse-MoE ($G = 8$) and dense ($G = 4$) architectures, with downstream tasks covering free-running single- and multi-needle NIAH up to 128K plus RULER \citep{hsieh2024ruler} multi-hop Variable Tracking, diffuse Common Word Extraction, and Multi-Key NIAH at 32K--64K. Extending validation to partial-RoPE and $D = 256$ heads (exercising non-identity $\Pi$), 128K--256K full-RULER (including document QA), and multi-GPU end-to-end MoE serving remains future work.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-IsoCast reformulates compressed long-context decoding as martingale posterior inference over a three-level cell filtration $\mathcal{F}_0 \subset \mathcal{F}_1 \subset \mathcal{F}_2$. By pairing causal dual-gauge isometry and phase-coherent clustering with a nested 2+2-bit key codec, Esscher logit debiasing, and an output-perturbation local stopping rule, a single dimensionless tolerance $\varepsilon$ replaces separate heuristics for pruning, centroid approximation, bit-width escalation, and GQA coordination---without training, calibration data, sorting, or irreversible eviction. Across 8K--256K contexts, IsoCast breaks the bandwidth floor of dense 4-bit KV caches while preserving near-8-bit decode fidelity and 100\% long-context needle retrieval.
+IsoCast reformulates compressed long-context decoding as martingale posterior inference over a three-level cell filtration $\mathcal{F}_0 \subset \mathcal{F}_1 \subset \mathcal{F}_2$. By pairing causal dual-gauge isometry and phase-coherent clustering with a nested 2+2-bit key codec, Esscher logit debiasing, and an output-perturbation local stopping rule, a single dimensionless tolerance $\varepsilon$ replaces separate heuristics for pruning, centroid approximation, bit-width escalation, and GQA coordination---without training, calibration data, sorting, or irreversible eviction. Across three architectures spanning 8K--256K contexts, IsoCast breaks the bandwidth floor of dense 4-bit KV caches while preserving near-8-bit decode fidelity and 100\% (140/140) long-context needle retrieval.
 
 \clearpage
 \markboth{References}{References}
@@ -602,7 +696,7 @@ IsoCast reformulates compressed long-context decoding as martingale posterior in
 \appendix
 \numberwithin{table}{section}
 \numberwithin{figure}{section}
-\renewcommand{\sectionmark}[1]{\markboth{Appendix \thesection\enspace #1}{}}
+\renewcommand{\sectionmark}[1]{\markboth{Appendix \thesection\enspace #1}{Appendix \thesection\enspace #1}}
 
 \section{IEEE FP8 E4M3-Snapped Codebook Constants}
 \label{app:codebooks}
@@ -613,7 +707,7 @@ All codebooks are deterministic functions of $\mathcal{N}(0, 1)$ snapped to symm
 Outer threshold is $\pm 0.981599$. Centroids are $\{-2.5\,(\texttt{0xC2}),\allowbreak\; -0.75\,(\texttt{0xB4}),\allowbreak\; +0.75\,(\texttt{0x34}),\allowbreak\; +2.5\,(\texttt{0x42})\}$, with $\alpha_2 = 1.6553$ absorbed at encode time into stored FP16 $s_{K,i} = (\|\delta_i\|_2/\sqrt{D}) / \alpha_2$.
 
 \paragraph{Pass-2 Nested Tree Key (4-bit conditional $\mathcal{N}(0,1)$, positive half).}
-Centroids are $\{0.1171875\,(\texttt{0x1F}),\allowbreak\; 0.34375\,(\texttt{0x2B}),\allowbreak\; 0.5625\,(\texttt{0x31}),\allowbreak\; 0.875\,(\texttt{0x36}),\allowbreak\; 1.125\,(\texttt{0x39}),\allowbreak\; 1.5\,(\texttt{0x3C}),\allowbreak\; 2.0\,(\texttt{0x40}),\allowbreak\; 2.75\,(\texttt{0x43})\}$, reconstructed with $\alpha_2 s_{K,i}$; sub-interval thresholds are midpoints.
+Centroids are $\{0.1171875\,(\texttt{0x1F}),\allowbreak\; 0.34375\,(\texttt{0x2B}),\allowbreak\; 0.5625\,(\texttt{0x31}),\allowbreak\; 0.875\,(\texttt{0x36}),\allowbreak\; 1.125\,(\texttt{0x39}),\allowbreak\; 1.5\,(\texttt{0x3C}),\allowbreak\; 2.0\,(\texttt{0x40}),\allowbreak\; 2.75\,(\texttt{0x43})\}$, reconstructed with $\alpha_2 s_{K,i}$; sub-interval thresholds are midpoints. On $\mathcal{N}(0,1)$, FP8 E4M3 snapping introduces at most $0.0408$ conditional-mean bias in the outermost tail bin ($2.75$ vs.\ exact $2.7092$).
 
 \paragraph{Centered Value Codec (4-bit symmetric $\mathcal{N}(0,1)$, positive half).}
 Centroids are $\{0.125\,(\texttt{0x20}),\allowbreak\; 0.375\,(\texttt{0x2C}),\allowbreak\; 0.625\,(\texttt{0x32}),\allowbreak\; 0.9375\,(\texttt{0x37}),\allowbreak\; 1.25\,(\texttt{0x3A}),\allowbreak\; 1.625\,(\texttt{0x3D}),\allowbreak\; 2.0\,(\texttt{0x40}),\allowbreak\; 2.75\,(\texttt{0x43})\}$, paired with least-squares FP16 scale $s_{V,i}$; thresholds are midpoints.
@@ -625,30 +719,33 @@ Centroids are $\{0.125\,(\texttt{0x20}),\allowbreak\; 0.375\,(\texttt{0x2C}),\al
 \label{app:protocol}
 
 \paragraph{Datasets and stream separation.}
-Inputs come from a concatenated stream of MultiHopRAG \citep{tang2024multihoprag} followed by GovReport test documents \citep{huang2021govreport}. Prefill (Table~\ref{tab:prefill_ttft}) uses nested MultiHopRAG prefixes; paged-decode (Table~\ref{tab:paged_decode}) and single-layer diagnostics (Tables~\ref{tab:tier_occupancy}, \ref{tab:component_ablation}, \ref{tab:rotated_sparse_baselines}, \ref{tab:single_layer_rl2}, \ref{tab:per_layer_256k}) draw disjoint slices from the first 2.5M tokens; live 48-layer accuracy (Table~\ref{tab:live_accuracy}) evaluates 29 strictly disjoint GovReport spans past the 2.5M-token mark (8K--64K starting at 2.5M tokens, and 128K--256K $n = 6$ starting at 2,950,560 tokens).
+Inputs come from a concatenated stream of MultiHopRAG \citep{tang2024multihoprag} followed by GovReport test documents \citep{huang2021govreport}. Prefill (Tables~\ref{tab:prefill_ttft}, \ref{tab:llama_prefill_ttft}, \ref{tab:mistral_prefill_ttft}) uses nested MultiHopRAG prefixes; paged-decode (Tables~\ref{tab:paged_decode}, \ref{tab:llama_paged_decode}, \ref{tab:mistral_paged_decode}) and single-layer diagnostics (Tables~\ref{tab:tier_occupancy}, \ref{tab:component_ablation}, \ref{tab:rotated_sparse_baselines}, \ref{tab:single_layer_rl2}, \ref{tab:per_layer_256k}, \ref{tab:llama_tier_occupancy}--\ref{tab:llama_rotated_sparse_baselines}, \ref{tab:mistral_tier_occupancy}--\ref{tab:mistral_rotated_sparse_baselines}) draw non-overlapping slices from the first 2.5M tokens; live multi-layer accuracy (Tables~\ref{tab:live_accuracy}, \ref{tab:llama_live_accuracy}, \ref{tab:mistral_live_accuracy}) evaluates non-overlapping GovReport spans past the 2.5M-token mark (8K--64K starting at 2.5M tokens, and 128K--256K $n = 6$ starting at 2,950,560 tokens); free-running NIAH (Tables~\ref{tab:niah_retrieval}, \ref{tab:llama_niah_retrieval}) draws its haystack from GovReport test documents read in reverse order, disjoint from all other stages (running 5 trials/task at 32K--64K and 4 trials/task at 128K; with $\sim$507 initial trailing tokens and 96-token greedy generation, NIAH remains below the 640-token closure boundary). All reported ratios and deltas in the text are computed from unrounded means prior to table rounding.
 
 \paragraph{Hardware and clock locking.}
-All runs execute on two NVIDIA RTX PRO 6000 Blackwell Workstation Edition GPUs (SM120, 188 SMs, 128 MiB L2 cache, 1,792 GB/s GDDR7 at 13,365 MHz memory clock, 95.6 GiB usable VRAM per GPU). Multi-GPU prefill (Table~\ref{tab:prefill_ttft}), live 48-layer accuracy (Table~\ref{tab:live_accuracy}), and free-running NIAH (Table~\ref{tab:niah_retrieval}) shard the model across both GPUs; paged decode, append/closure, and single-layer diagnostics run on GPU 0. Every timed run begins with a 30-second dense GEMM thermal warmup and logs clock, temperature, and power telemetry at start and end. Primary timed benchmarks lock graphics clocks to \textbf{2200 MHz} under a 400 W power limit (end-of-run decode telemetry: 2175 MHz, 166.5 W, $43.6\,^\circ\text{C}$; end-of-run prefill telemetry: 2197 MHz on both GPUs, 117.0 W / 189.7 W, $51.7\,^\circ\text{C}$ / $50.5\,^\circ\text{C}$). To quantify SM-vs-DRAM clock sensitivity, Table~\ref{tab:clock_sensitivity} also reports a complete \textbf{2800 MHz} locked decode run under a 600 W cap (end-of-run telemetry: 2790 MHz, 261.7 W, $51.0\,^\circ\text{C}$).
+All runs execute on two NVIDIA RTX PRO 6000 Blackwell Workstation Edition GPUs (SM120, 188 SMs, 128 MiB L2 cache, 1,792 GB/s GDDR7 at 13,365 MHz memory clock, 95.6 GiB usable VRAM per GPU). Multi-GPU prefill (Tables~\ref{tab:prefill_ttft}, \ref{tab:llama_prefill_ttft}, \ref{tab:mistral_prefill_ttft}), live multi-layer accuracy (Tables~\ref{tab:live_accuracy}, \ref{tab:llama_live_accuracy}, \ref{tab:mistral_live_accuracy}), free-running NIAH (Tables~\ref{tab:niah_retrieval}, \ref{tab:llama_niah_retrieval}), and extended RULER (Table~\ref{tab:llama_ruler_extended}) run across the model's assigned GPUs; paged decode, end-to-end 32-layer CUDA-graph serving (Table~\ref{tab:llama_e2e_serving_tps}), append/closure, and single-layer diagnostics run on GPU 0. Every timed run begins with a 30-second dense GEMM thermal warmup and logs clock, temperature, and power telemetry at start and end. Primary timed benchmarks lock graphics clocks to \textbf{2200 MHz} under a 400 W power limit: memory-bound decode holds 2115--2197 MHz well below 400 W (Qwen3 end-of-run decode telemetry: 2175 MHz, 166.5 W, $43.6\,^\circ\text{C}$; Qwen3 prefill: 2197 MHz on both GPUs, 117.0 W / 189.7 W, $51.7\,^\circ\text{C}$ / $50.5\,^\circ\text{C}$; Llama-3.1-8B decode: 2175 MHz, 219.1 W, $47.2\,^\circ\text{C}$; Llama-3.1-8B E2E serving: 2115 MHz, 297.7 W, $43.1\,^\circ\text{C}$; Llama-3.1-8B prefill: 2197 MHz on both GPUs, 109.5 W / 213.1 W, $52.2\,^\circ\text{C}$ / $50.7\,^\circ\text{C}$; Mistral-7B decode: 2197 MHz, 190.6 W, $52.9\,^\circ\text{C}$; Mistral-7B prefill: 2197 MHz on both GPUs, 88.6 W / 216.2 W, $50.9\,^\circ\text{C}$ / $48.6\,^\circ\text{C}$), whereas compute-bound dense GEMMs during thermal warmup and long prefill can power-throttle below 2200 MHz under the 400 W cap (1605--1920 MHz at start-of-run telemetry). To quantify SM-vs-DRAM clock sensitivity, Table~\ref{tab:clock_sensitivity} also reports a complete \textbf{2800 MHz} locked Qwen3 decode run under a 600 W cap (end-of-run telemetry: 2790 MHz, 261.7 W, $51.0\,^\circ\text{C}$).
 
-\paragraph{Interleaved decode protocol and memory accounting.}
-Prefill uses FlashInfer BF16 attention. Paged decode evaluates FlashInfer (BF16 and FP8-TH) and FlashInfer's Blackwell backend, b12x (BF16, NVFP4-4o6k, NVFP4-4o6kv), selecting the faster BF16 backend and locking one static configuration per method family on layer 0 across all 6 evaluated layers (0, 9, 19, 28, 38, 47). Every timed decode call in Table~\ref{tab:paged_decode} executes inside a CUDA graph preceded by a 256 MiB ($2\times$ L2) cache flush, interleaved across all methods in one process. Single-GPU decode benchmarks extrapolate 48-layer memory as $48 \times \text{per-layer KV pool} + 1 \times \text{decode workspace}$, symmetrically counting allocated KV pools, IsoCast's uncompressed trailing window and staging buffer, and per-GPU decode workspaces across all methods. Padding IsoCast's 3 FP16 cell stats to 4 FP16 scalars for 128-byte alignment adds 0.0625 B/tok, giving 150.25 B/tok stored vs.\ 150.19 B/tok logical payload at $D = 128$. Capacity lines in Figures~\ref{fig:batch_8_kv_size} and~\ref{fig:batch_16_kv_size} ($B = 8$ and $B = 16$ KV memory plots) subtract model weights (56.92 GiB) and a 2.6 GiB per-GPU runtime reserve from usable VRAM (36.1 GiB 1-GPU; 129.1 GiB 2-GPU). Implementation notes: our reference benchmark harness uses an unfused three-kernel tail append (contributing to the cold-cache write gap in Table~\ref{tab:append_closure}) and retains chunk-0 first-super-block queries across layers during 8K chunked prefill rather than reducing $\mathbb{E}[q^2]$ inline (temporarily adding 0.19 GiB to prefill peak VRAM in Table~\ref{tab:prefill_ttft}); both are straightforward kernel-fusion optimizations.
+\paragraph{Interleaved decode protocol.}
+Prefill uses FlashInfer BF16 attention. Paged decode evaluates FlashInfer (BF16 and FP8-TH) and FlashInfer's Blackwell backend, b12x (BF16, NVFP4-4o6k, NVFP4-4o6kv), selecting the faster BF16 backend and locking one static kernel configuration per method family on layer 0 across all 6 evenly spaced evaluated layers (Qwen3: 0, 9, 19, 28, 38, 47; Llama-3.1-8B and Mistral-7B: 0, 6, 12, 19, 25, 31). Specifically, FlashInfer BF16 and FP8-TH sweep layout (\texttt{HND}/\texttt{NHD}) and page size ($\{16, 64, 128\}$); FlashInfer b12x tunes page size ($\{64, 128\}$), split-KV and head-split counts, stage rows, and tile scheduling on layer 0 (NVFP4-4o6k) and applies that identical locked config to both \texttt{4o6k} and \texttt{4o6kv}; IsoCast locks its Pass-1 split-KV partition count on layer 0. Every timed decode call executes inside a CUDA graph preceded by a 256 MiB ($2\times$ L2) cache flush, interleaved across all methods in one process.
+
+\paragraph{Memory accounting and sparse-baseline protocol.}
+Single-GPU decode benchmarks extrapolate full-model memory as $L_{\text{model}} \times \text{per-layer KV pool} + 1 \times \text{decode workspace}$, symmetrically counting allocated KV pools, IsoCast's uncompressed trailing window and staging buffer, and per-GPU decode workspaces across all methods. Padding IsoCast's 3 FP16 cell stats to 4 FP16 scalars for 128-byte alignment adds 0.0625 B/tok, giving 150.25 B/tok stored vs.\ 150.19 B/tok logical payload at $D = 128$. Capacity lines in Figures~\ref{fig:batch_8_kv_size} and~\ref{fig:batch_16_kv_size} ($B = 8$ and $B = 16$ Qwen3 KV memory plots) subtract model weights (56.92 GiB) and a 2.6 GiB per-GPU runtime reserve from usable VRAM (36.1 GiB 1-GPU; 129.1 GiB 2-GPU). In Tables~\ref{tab:rotated_sparse_baselines}, \ref{tab:llama_rotated_sparse_baselines}, and~\ref{tab:mistral_rotated_sparse_baselines}, both Quest and Multipole operate over $N = 32$-token pages/cells (528.0 B/tok storage: 512 B/tok BF16 $K,V$ plus 16 B/tok of per-page min/max key bounds for Quest or BF16 centroids $(\bar{k}_c, \bar{v}_c)$ for Multipole). Our Multipole baseline is a flat single-level partition built on IsoCast's own dual-gauge, phase-coherent 32-token clusters rather than a multi-level tree. For both methods, \emph{GQA} variants select a shared top-$k\%$ of pages/cells across the $G$ heads after normalizing scores against each head's exact-window maximum (so sink/local heads do not hijack shared budget), whereas \emph{PerHead} variants select top-$k\%$ independently per query head and are billed at the true GQA union read fraction. We pair Quest top-12\% (77.5 B/tok) with Multipole top-10\% (66.4 B/tok) because Multipole also reads 8 B/tok of value centroids $\bar{v}_c$ on unselected cells, placing both near IsoCast \emph{balanced}'s read traffic.
 
 \paragraph{Uncompressed-window bounds and stratified offsets.}
 Excluding the 4 attention sinks, streaming decode for $T_k \ge 133$ holds $129 + ((T_k - 133) \bmod 512) \in [129, 640]$ trailing uncompressed tokens (mean 384.5), closing a 512-token super-block on the 641st token.
 \begin{itemize}
-  \item \emph{Live accuracy span offsets (Table~\ref{tab:live_accuracy}):} Each span uses effective length $L_{\text{eff}} = L - \text{off}$ (prefill $T_{\text{pre}} = L_{\text{eff}} - 64$) with stratified offsets [294, 351, 174, 54, 446, 118] modulo 512, covering post-closure windows, midpoint windows, and live super-block closures.
-  \item \emph{Paged-decode stream offsets (Table~\ref{tab:paged_decode}):} Captured streams use low-discrepancy offsets [128, 384, 256, 0, 192, 448, 320, 64] so $B = 1$ evaluates the midpoint tail (380 tokens) and $B \in \{8, 16\}$ and Ragged $B = 8$ cover all 8 modulo-512 residues evenly. Where host RAM caps distinct captured documents at 64K--256K ($\text{Docs} < B$), extra batch slots slice those documents at 2,112-token offsets into distinct, randomly shuffled physical KV pages.
+  \item \emph{Live accuracy span offsets (Tables~\ref{tab:live_accuracy}, \ref{tab:llama_live_accuracy}, \ref{tab:mistral_live_accuracy}):} Each span uses effective length $L_{\text{eff}} = L - \text{off}$ (prefill $T_{\text{pre}} = L_{\text{eff}} - 64$) with stratified offsets [294, 351, 174, 54, 446, 118] modulo 512, covering post-closure windows, midpoint windows, and live super-block closures.
+  \item \emph{Paged-decode stream offsets (Tables~\ref{tab:paged_decode}, \ref{tab:llama_paged_decode}, \ref{tab:mistral_paged_decode}):} Captured streams use effective length $T_k = L - \text{off}$ with low-discrepancy offsets [128, 384, 256, 0, 192, 448, 320, 64], so $B = 1$ ($\text{off} = 128$) evaluates the midpoint tail (380 trailing tokens) and $B \in \{8, 16\}$ and Ragged $B = 8$ cover all 8 modulo-512 residues evenly. Where host RAM caps distinct captured documents at 64K--256K ($\text{Docs} < B$), extra batch slots slice those documents at 2,112-token offsets into distinct, randomly shuffled physical KV pages.
 \end{itemize}
 
 \FloatBarrier
 \subsection{Graphics-Clock Sensitivity (2200 MHz vs.\ 2800 MHz)}
 \label{app:clock}
 
-Table~\ref{tab:clock_sensitivity} and Figure~\ref{fig:clock_sensitivity} compare all 19 paged-decode configurations at \textbf{2200 MHz} vs.\ \textbf{2800 MHz} locked graphics clocks while keeping GDDR7 memory bandwidth fixed at 13,365 MHz (1,792 GB/s peak). FlashInfer BF16 latency changes by less than 0.2\% at 256K $B = 16$ (5,092.6 vs.\ 5,087.9 $\mu\text{s}$, operating at 94\% of peak DRAM bandwidth), confirming pure memory-bandwidth saturation. By contrast, dense FlashInfer b12x NVFP4 executes substantially higher total per-step SM dequantization/unpack and MMA instruction volume because it unpacks microscaled E2M1 block-16 keys and values across 100\% of tokens, whereas IsoCast eliminates token-level Pass-2 K/V unpacking and value accumulation on 76.7\% of far cells (Prune + Monopole). Consequently, lowering SM clocks from 2800 MHz to sustained data-center clocks (2200 MHz) slows dense NVFP4 proportionally more than IsoCast, slightly widening IsoCast's speedup across every configuration (e.g., $1.00\times$ to $1.11\times$ at 64K $B = 1$, $1.36\times$ to $1.45\times$ on Ragged $B = 8$, and $1.52\times$ to $1.55\times$ at 256K $B = 16$).
+Table~\ref{tab:clock_sensitivity} and Figure~\ref{fig:clock_sensitivity} compare all 19 paged-decode configurations at \textbf{2200 MHz} vs.\ \textbf{2800 MHz} locked graphics clocks while keeping GDDR7 memory bandwidth fixed at 13,365 MHz (1,792 GB/s peak). FlashInfer BF16 latency changes by less than 0.2\% at 256K $B = 16$ (5,092.6 vs.\ 5,087.9 $\mu\text{s}$, operating at 91.4\% of peak DRAM bandwidth over the actual evaluated sequence lengths), confirming pure memory-bandwidth saturation. By contrast, dense FlashInfer b12x NVFP4 executes substantially higher total per-step SM dequantization/unpack and MMA instruction volume because it unpacks microscaled E2M1 block-16 keys and values across 100\% of tokens, whereas IsoCast eliminates token-level Pass-2 K/V unpacking and value accumulation on 76.7\% of far cells (Prune + Monopole). Consequently, lowering SM clocks from 2800 MHz to sustained data-center clocks (2200 MHz) slows dense NVFP4 proportionally more than IsoCast, slightly widening IsoCast's speedup across every configuration (e.g., $1.00\times$ to $1.11\times$ at 64K $B = 1$, $1.36\times$ to $1.45\times$ on Ragged $B = 8$, and $1.52\times$ to $1.55\times$ at 256K $B = 16$).
 
 \begin{table}[t]
 \centering
-\caption{Graphics-clock sensitivity across all 19 paged-decode configurations (2200 MHz vs.\ 2800 MHz locked at fixed 13,365 MHz GDDR7; $\mu\text{s}$/layer; Speedup = $\text{NVFP4} / \text{IC bal}$).}
+\caption{Graphics-clock sensitivity across all 19 paged-decode configurations (2200 MHz vs.\ 2800 MHz locked at fixed 13,365 MHz GDDR7; $\mu\text{s}$/layer; IC = IsoCast; Speedup = $\text{NVFP4} / \text{IC bal}$).}
 \label{tab:clock_sensitivity}
 \input{tables/table_clock_sensitivity.tex}
 \end{table}
@@ -664,11 +761,19 @@ Table~\ref{tab:clock_sensitivity} and Figure~\ref{fig:clock_sensitivity} compare
 \subsection{Append and Super-Block Closure Overhead}
 \label{app:append}
 
-Table~\ref{tab:append_closure} compares per-step FlashInfer b12x NVFP4 cache writes against IsoCast's 1-token append into the rotated trailing window and periodic 512-token super-block closure at 2200 MHz locked. In the cache-cold loop, single-kernel NVFP4 micro-writes run slightly faster than in the warm loop because the preceding 256 MiB L2 flush keeps the command processor active between replays, whereas IsoCast's unfused three-kernel tail append incurs L2 misses between kernels. Combining Table~\ref{tab:paged_decode} read latencies with Table~\ref{tab:append_closure} cache-cold amortized writes (summed from unrounded means) keeps net break-even over NVFP4 at 16K $B = 16$ (137.1 vs.\ 138.9 $\mu\text{s}$/layer, $1.01\times$) and 32K $B \ge 8$ ($1.03\times$--$1.14\times$), with only 64K $B = 1$ shifting from $1.11\times$ read-only to $0.97\times$ cold net ($1.06\times$ warm net), while retaining \textbf{1.54$\times$} net speedup at 256K $B = 16$ (1,180.5 vs.\ 1,813.2 $\mu\text{s}$/layer) and \textbf{1.41$\times$} on Ragged $B = 8$. Each cache-cold 48-layer closure takes 11.59--13.75 ms once every 512 tokens; because the closing 512 tokens remain readable in the uncompressed trailing buffer until packing finishes, serving schedulers can overlap closure asynchronously on a secondary CUDA stream.
+Table~\ref{tab:append_closure} compares per-step FlashInfer b12x NVFP4 cache writes against standalone kernel-level microbenchmarks of IsoCast's fused single-kernel 1-token append (writing both the raw staging tail and rotated exact-tail slots in one launch) and periodic 512-token super-block closure at 2200 MHz locked. (In the current reference Python decode harness, these fused append and staggered/batched closure kernels are benchmarked standalone rather than wired into the multi-request Python loop, which updates raw tail slots per request and falls back to per-layer closure on super-block boundaries.) Both methods are timed under identical \emph{warm} (repeated CUDA-graph replay with resident L2) and \emph{cold} (preceded by a 256 MiB / $2\times$ L2 flush) loops. In the warm loop, synchronizing after each graph replay exposes $\sim 1\,\mu\text{s}$ of idle-GPU launch latency, whereas the cold loop queues each tiny 2--64 KiB write directly behind the 256 MiB L2-flush kernel, hiding that launch latency and causing single-kernel NVFP4 writes to measure $\sim 1\,\mu\text{s}$ faster cold than warm. Closure spikes vary along two orthogonal axes: \emph{layer staggering} closes one layer per decode step across all $B$ requests simultaneously, whereas \emph{cross-layer batching} closes all layers in one GPU wave either for a single request with offset lengths (\emph{1-Req}, i.e., request-staggered $B = 1$) or for all $B$ requests closing on the same step (\emph{All-$B$}, simultaneous). Note that this microbenchmark times contiguous-slot lockstep tail appends and kernel-level cross-layer batched closures, whereas FlashInfer b12x \texttt{write\_kv} applies per-request \texttt{slot\_mapping} scatter indirection. Warm fused append runs in \textbf{4.83--4.90 $\mu\text{s}$/layer} (slightly faster than b12x \texttt{write\_kv} at 4.96--5.15 $\mu\text{s}$/layer) and cold fused append runs in \textbf{5.89--6.14 $\mu\text{s}$/layer}.
+
+To eliminate the synchronous all-layer closure spike ($\sim$11.3 ms at $B = 1$, or 11.3--13.5 ms across $B \in \{1, 8, 16\}$, if 48 tiny per-layer kernels run serially), the IsoCast layout supports two complementary closure schedules:
+\begin{enumerate}
+  \item \textbf{Layer-staggered 1-layer-per-step closure (0.24--0.28 ms spike across all $B$ requests):} Because the uncompressed trailing-window buffer preallocates 64 tokens of slack beyond the 640-token closure threshold, layer $\ell \in \{0, \dots, 47\}$ closes on token $645 + \ell$ with zero cross-layer batching and zero equal-length batch assumptions, capping every step's closure overhead at one layer (\textbf{0.24 ms} at $B = 1$, \textbf{0.25 ms} at $B = 8$, \textbf{0.28 ms} at $B = 16$).
+  \item \textbf{Cross-layer batched closure (0.46 ms 1-Req / 3.14--6.08 ms All-$B$):} Packing all 48 layers in one kernel wave ($48 \times 4 = 192$ CTAs at $B = 1$) saturates all 188 SMs in a single launch, cutting the 48-layer single-request (request-staggered) closure time to \textbf{0.46 ms} cold.
+\end{enumerate}
+
+Combining Table~\ref{tab:paged_decode} read latencies with Table~\ref{tab:append_closure} cache-cold amortized writes preserves net read+write speedups over NVFP4 on every configuration where read-only wins---including 16K $B = 16$ (130.6 vs.\ 138.9 $\mu\text{s}$/layer, $1.06\times$), 32K $B \ge 8$ ($1.07\times$--$1.17\times$), 64K $B = 1$ (49.9 vs.\ 53.0 $\mu\text{s}$/layer, $1.06\times$), \textbf{256K $B = 16$ (1,174.0 vs.\ 1,813.2 $\mu\text{s}$/layer, $1.54\times$)}, and \textbf{Ragged $B = 8$ (260.3 vs.\ 372.3 $\mu\text{s}$/layer, $1.43\times$)}. Using 1-layer non-batched closure amortization ($235.5 / 512 = 0.46\,\mu\text{s}$ at $B = 1$ to $280.6 / 512 = 0.55\,\mu\text{s}$ at $B = 16$) shifts net latency by $< 0.45\,\mu\text{s}$/layer (64K $B = 1$: $1.05\times$; 256K $B = 16$: $1.54\times$), confirming amortized throughput does not depend on cross-layer batching.
 
 \begin{table}[ht]
 \centering
-\caption{Per-step KV append and 512-token super-block closure cost (1-layer $\mu\text{s}$; 48-layer cache-cold closure spike in ms, 2200 MHz locked). IsoCast Amortized pairs each tail append with its matching warm or cold per-layer simultaneous closure share. At $B = 1$, staggered and simultaneous closures coincide.}
+\caption{Per-step KV append and 512-token super-block closure cost on Qwen3-30B-A3B (1-layer $\mu\text{s}$; cache-cold closure spikes in ms, 2200 MHz locked). IsoCast Amortized pairs each fused tail append with its matching warm or cold per-layer batched closure share.}
 \label{tab:append_closure}
 \input{tables/table_append_closure.tex}
 \end{table}
@@ -677,7 +782,7 @@ Table~\ref{tab:append_closure} compares per-step FlashInfer b12x NVFP4 cache wri
 \subsection{Prefill Latency and Memory Footprint}
 \label{app:prefill}
 
-Table~\ref{tab:prefill_ttft} reports end-to-end 48-layer prefill TTFT, isolated KV packing overhead, and 2-GPU steady-state KV+workspace memory at $B = 1$ (2200 MHz locked, using 8K chunked prefill with a shared BF16 scratch cache for $L \ge 64\text{K}$). IsoCast packing adds 15.9--96.0 ms of isolated wall time (0.09\% of BF16 prefill at 256K), yielding 0.0\%--4.2\% end-to-end TTFT overhead across 8K--256K (at 256K, the $-23.8$ ms difference relative to BF16 lies within $\pm 0.02\%$ run-to-run variance over the 110 s prefill) while shrinking 256K steady-state KV+workspace memory by \textbf{3.38$\times$} against BF16 and \textbf{1.76$\times$} against FP8-TH.
+Table~\ref{tab:prefill_ttft} reports end-to-end 48-layer prefill TTFT, isolated KV packing overhead, and 2-GPU steady-state KV+workspace memory at $B = 1$ (2200 MHz locked; $n = 3$ repetitions for $L \le 64\text{K}$ and $n = 1$ at 128K--256K, using 8K chunked prefill with a shared BF16 scratch cache for $L \ge 64\text{K}$). Because single-pass prefill ($\le 32\text{K}$) executes hooks sequentially across GPUs while chunked post-prefill ($\ge 64\text{K}$) packs both GPUs concurrently, `KV Pack Overhead' reports the 2-GPU sum for $\le 32\text{K}$ and the 2-GPU max for $\ge 64\text{K}$ (explaining the apparent drop between 32K and 64K in Tables~\ref{tab:prefill_ttft} and~\ref{tab:llama_prefill_ttft}). Steady-state memory includes FlashInfer's standard 128 MiB/GPU workspace (256 MiB total) for BF16 and FP8-TH and actual per-GPU decode scratch ($\sim$3--4 MiB) for NVFP4 and IsoCast; because $\ge 64\text{K}$ packs from a shared BF16 scratch cache, compressed methods do not reduce peak prefill VRAM in this harness. IsoCast packing adds 15.9--96.0 ms of isolated wall time (0.09\% of BF16 prefill at 256K), yielding 0.0\%--4.2\% end-to-end TTFT overhead across 8K--256K (at 256K, the $-23.8$ ms difference relative to BF16 lies within $\pm 0.02\%$ single-shot variance over the 110 s prefill) while shrinking 256K steady-state KV+workspace memory by \textbf{3.38$\times$} against BF16 and \textbf{1.76$\times$} against FP8-TH.
 
 \begin{table}[ht]
 \centering
@@ -694,14 +799,14 @@ Table~\ref{tab:single_layer_rl2} isolates single-layer relative $L_2$ attention 
 
 \begin{table}[ht]
 \centering
-\caption{Mean per-head relative $L_2$ attention error ($\|o_g - o_g^{\text{FP32}}\|_2 / \|o_g^{\text{FP32}}\|_2$, averaged over query heads and 6 sampled layers) of the live BF16-output CUDA kernels against FP32 attention ($B = 8$ uniform streams and Ragged $B = 8$).}
+\caption{Mean per-head relative $L_2$ attention error (RL2, $\|o_g - o_g^{\text{FP32}}\|_2 / \|o_g^{\text{FP32}}\|_2$, averaged over query heads and 6 sampled layers) of the live BF16-output CUDA kernels against FP32 attention ($B = 8$ uniform streams and Ragged $B = 8$; IC = IsoCast).}
 \label{tab:single_layer_rl2}
 \input{tables/table_single_layer_rl2.tex}
 \end{table}
 
 \begin{table}[ht]
 \centering
-\caption{Per-layer 256K tier occupancy, effective read traffic, and single-layer relative $L_2$ error for IsoCast \emph{balanced} ($\varepsilon = 0.10$, $B = 8$).}
+\caption{Per-layer 256K tier occupancy, effective read traffic, and single-layer relative $L_2$ error (RL2) for IsoCast \emph{balanced} ($\varepsilon = 0.10$, $B = 8$).}
 \label{tab:per_layer_256k}
 \input{tables/table_per_layer_256k.tex}
 \end{table}
@@ -750,7 +855,7 @@ Table~\ref{tab:single_layer_rl2} isolates single-layer relative $L_2$ attention 
 \begin{figure}[ht!]
   \centering
   \isofig{figures/batch_8_kv_size.png}
-  \caption{Full 48-layer KV and workspace memory across 8K--256K contexts at batch size $B = 8$ (\textbf{logarithmic Y-axis}; dashed lines show 1-GPU and 2-GPU KV capacity).}
+  \caption{Full 48-layer KV and workspace memory across 8K--256K contexts at batch size $B = 8$ (\textbf{logarithmic Y-axis}; dotted lines show 1-GPU and 2-GPU KV capacity).}
   \label{fig:batch_8_kv_size}
 \end{figure}
 
@@ -765,8 +870,177 @@ Table~\ref{tab:single_layer_rl2} isolates single-layer relative $L_2$ attention 
 \begin{figure}[ht!]
   \centering
   \isofig{figures/batch_16_kv_size.png}
-  \caption{Full 48-layer KV and workspace memory across 8K--256K contexts at batch size $B = 16$ (\textbf{logarithmic Y-axis}; dashed lines show 1-GPU and 2-GPU KV capacity).}
+  \caption{Full 48-layer KV and workspace memory across 8K--256K contexts at batch size $B = 16$ (\textbf{logarithmic Y-axis}; dotted lines show 1-GPU and 2-GPU KV capacity).}
   \label{fig:batch_16_kv_size}
 \end{figure}
+
+\clearpage
+\begin{figure}[ht!]
+  \centering
+  \isofig{figures/multi_model_speedup.png}
+  \caption{Cross-architecture paged decode speedup (\texttt{b12x NVFP4 / IsoCast}, linear Y-axis) across Qwen3-30B-A3B (8K--256K), Llama-3.1-8B-Instruct (8K--128K), and Mistral-7B-Instruct-v0.3 (8K--32K) at 2200 MHz locked.}
+  \label{fig:multi_model_speedup}
+\end{figure}
+
+\FloatBarrier
+\subsection{Llama-3.1-8B-Instruct Full Evaluation (8K--128K)}
+\label{app:llama}
+
+This section reports the full accuracy, NIAH retrieval, decode-latency, append/closure, prefill, tier-occupancy, ablation, rotated/sparse baseline-comparison tables, full 32-layer single-GPU end-to-end CUDA-graph serving throughput (Table~\ref{tab:llama_e2e_serving_tps}, Figure~\ref{fig:llama_e2e_serving_tps}), and extended RULER tasks (Table~\ref{tab:llama_ruler_extended}) for \textbf{Llama-3.1-8B-Instruct} (32 layers, dense, $H_q = 32$, $H_{kv} = 8$, $G = 4$, $D = 128$, 8K--128K native max context, 2200 MHz locked). Figures~\ref{fig:llama_kl_divergence}--\ref{fig:llama_batch_16_latency} plot live 32-layer KL divergence and $B = 16$ paged decode latency on logarithmic Y-axes.
+
+\begin{figure}[ht!]
+  \centering
+  \isofig{figures/llama_kl_divergence.png}
+  \caption{Llama-3.1-8B-Instruct (8K--128K) live 32-layer KL divergence relative to BF16 across 23 disjoint GovReport spans (\textbf{logarithmic Y-axis}, $10\times$ per decade).}
+  \label{fig:llama_kl_divergence}
+\end{figure}
+
+\begin{figure}[ht!]
+  \centering
+  \isofig{figures/llama_batch_16_latency.png}
+  \caption{Llama-3.1-8B-Instruct (8K--128K) paged decode latency at batch size $B = 16$ (2200 MHz locked; \textbf{logarithmic Y-axis}).}
+  \label{fig:llama_batch_16_latency}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct teacher-forced live 32-layer decode fidelity relative to BF16 across 8K--128K contexts (23 disjoint GovReport spans; 63 scored transitions/span).}
+\label{tab:llama_live_accuracy}
+\input{tables/table_llama_live_accuracy.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct free-running needle-in-a-haystack retrieval recall (\%) exclusively inside compressed far cells $[4, T_{\text{far}})$ across 32K--128K (28 trials, 70 needles). Both native and matched-window NVFP4 (4o6k) drop one needle at 128K 4-needle NIAH-MV, whereas IsoCast \emph{balanced} and \emph{fast} preserve 100.0\% (70/70) recall.}
+\label{tab:llama_niah_retrieval}
+\input{tables/table_llama_niah_retrieval.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct interleaved paged decode latency ($\mu\text{s}$/layer at 2200 MHz locked, 6 sampled layers 0, 6, 12, 19, 25, 31) and extrapolated 32-layer KV+workspace memory (GiB; Docs = distinct captured documents; IC = IsoCast). Ragged $B = 8$ covers [8K, 16K, 32K, 32K, 64K, 64K, 128K, 128K].}
+\label{tab:llama_paged_decode}
+\input{tables/table_llama_paged_decode.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct per-step KV append and 512-token super-block closure cost (1-layer $\mu\text{s}$; 32-layer cache-cold closure spikes in ms, 2200 MHz locked).}
+\label{tab:llama_append_closure}
+\input{tables/table_llama_append_closure.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct end-to-end prefill TTFT, isolated KV packing overhead, peak memory, and steady-state KV+workspace memory ($B = 1$, 32 layers, 2200 MHz locked).}
+\label{tab:llama_prefill_ttft}
+\input{tables/table_llama_prefill_ttft.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct per-tier cell occupancy (\%), effective read traffic (B/tok per KV head), and single-layer relative $L_2$ error ($B = 8$, 6 sampled layers).}
+\label{tab:llama_tier_occupancy}
+\input{tables/table_llama_tier_occupancy.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct one-at-a-time component ablation at 64K and 128K ($\varepsilon = 0.10$, \emph{balanced}, $B = 8$, 6 sampled layers). Removing clustering degrades 128K mean error by +39\% (0.0513 to 0.0713, max 0.287 to 0.684), removing Esscher debiasing degrades 128K mean error by +22\% (0.0513 to 0.0624), and removing the Monopole tier inflates 128K far read traffic by +29\% (60.8 to 78.6 B/tok).}
+\label{tab:llama_component_ablation}
+\input{tables/table_llama_component_ablation.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct storage (B/tok), far-cell read traffic, and single-layer mean / worst-head relative $L_2$ error at 64K and 128K ($B = 8$) vs.\ rotated matched-window NVFP4 ($\lambda = \mathbf{1}$) and sparse BF16 baselines.}
+\label{tab:llama_rotated_sparse_baselines}
+\input{tables/table_llama_rotated_sparse_baselines.tex}
+\end{table}
+
+\begin{figure}[ht!]
+  \centering
+  \isofig{figures/llama_e2e_serving_tps.png}
+  \caption{Llama-3.1-8B-Instruct single-GPU full 32-layer CUDA-graph end-to-end decode throughput at $B = 16$ (left, showing 1-GPU OOM walls for BF16 and FP8-TH) and end-to-end throughput speedup over tuned b12x NVFP4 across $B \in \{1, 8, 16\}$ and Ragged $B = 8$ (right; linear Y-axes, 2200 MHz locked).}
+  \label{fig:llama_e2e_serving_tps}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct full 32-layer end-to-end CUDA-graph decode serving latency (ms/step) and throughput (tok/s) on a single 95.6 GiB GPU (2200 MHz locked; zero-KV 32-layer compute floor: 10.32 ms at $B = 1$, 10.63 ms at $B = 8$, 10.80 ms at $B = 16$; IC = IsoCast; OOM = out of memory on 1 GPU). Every step executes all 32 layers (RMSNorm, fused QKV, exact Llama-3.1 RoPE, per-request ragged KV write, paged attention, $W_O$, SwiGLU MLP, final RMSNorm, LM head, and greedy \texttt{argmax}) inside one CUDA graph, verified against HuggingFace BF16 logits ($\cos > 0.9995$, exact argmax match). Including 512-token super-block closure amortization changes IsoCast 128K $B = 16$ throughput by 0.04\% (388.44 to 388.29 tok/s).}
+\label{tab:llama_e2e_serving_tps}
+\input{tables/table_llama_e2e_serving_tps.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Llama-3.1-8B-Instruct extended free-running RULER benchmark at 32K and 64K (36 trials, 192 scored items placed exclusively inside compressed far cells $[4, T_{\text{far}})$ across disjoint reverse-GovReport slices): 5-hop Variable Tracking (VT), 10-of-210 Common Word Extraction (CWE), and 8-key Multi-Key NIAH (NIAH-MK).}
+\label{tab:llama_ruler_extended}
+\input{tables/table_llama_ruler_extended.tex}
+\end{table}
+
+\FloatBarrier
+\subsection{Mistral-7B-Instruct-v0.3 Full Evaluation (8K--32K)}
+\label{app:mistral}
+
+This section reports the full accuracy, decode-latency, append/closure, prefill, tier-occupancy, ablation, and rotated/sparse baseline-comparison tables for \textbf{Mistral-7B-Instruct-v0.3} (32 layers, dense, $H_q = 32$, $H_{kv} = 8$, $G = 4$, $D = 128$, 8K--32K native max context, 2200 MHz locked). Figure~\ref{fig:mistral_kl_and_latency} shows live 32-layer KL divergence and $B = 16$ paged decode latency on logarithmic Y-axes.
+
+Across 16K--32K live decoding (Table~\ref{tab:mistral_live_accuracy}), IsoCast \emph{balanced} lowers KL by $5.5\times$--$12.7\times$ vs.\ native NVFP4-4o6k (99.4\%--99.6\% Top-1) and $1.2\times$--$1.9\times$ vs.\ MW-NVFP4-4o6k$^*$, while speeding up $B = 16$ paged decode by \textbf{1.67$\times$} (\emph{fast} \textbf{1.80$\times$}) at 32K and \textbf{1.53$\times$} on Ragged $B = 8$ ([8K, 8K, 16K, 16K, 16K, 32K, 32K, 32K]; Table~\ref{tab:mistral_paged_decode}). At 8K, a subset of the 5 spans encounters mid-sequence massive-activation outliers that perturb 32-token cell centroids, producing high inter-span variance and raising KL across all cell-centered IsoCast presets identically (dense $\varepsilon = 0$: $4.87 \pm 2.72 \times 10^{-3}$; \emph{balanced}: $4.79 \pm 2.67 \times 10^{-3}$). The same mid-sequence outlier phenomenon appears on layer 25 in single-layer diagnostics (Table~\ref{tab:mistral_rotated_sparse_baselines}: IsoCast \emph{balanced} max RL2 = 1.6920, whereas centroid-approximated Multipole-GQA top-10\% blows up to max RL2 = 10.8633; note that our flat Multipole baseline inherits IsoCast's balanced 32-token median-bisection cells, forcing an outlier token into a 32-token cell rather than isolating it in a small unconstrained $k$-means cluster).
+
+\begin{figure}[ht!]
+  \centering
+  \isofig{figures/mistral_kl_and_latency.png}
+  \caption{Mistral-7B-Instruct-v0.3 (8K--32K) live 32-layer KL divergence (left; BF16 reference has $\text{KL} = 0$, NVFP4 plots 4o6k; see Section~\ref{sec:limitations} and text above for the 8K outlier spans) and $B = 16$ paged decode latency at 2200 MHz locked (right; NVFP4 plots 4o6k/4o6kv mean; \textbf{both logarithmic Y-axes}, $10\times$ per decade).}
+  \label{fig:mistral_kl_and_latency}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{Mistral-7B-Instruct-v0.3 teacher-forced live 32-layer decode fidelity relative to BF16 across 8K--32K contexts (14 disjoint GovReport spans; 63 scored transitions/span).}
+\label{tab:mistral_live_accuracy}
+\input{tables/table_mistral_live_accuracy.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Mistral-7B-Instruct-v0.3 interleaved paged decode latency ($\mu\text{s}$/layer at 2200 MHz locked, 6 sampled layers 0, 6, 12, 19, 25, 31) and extrapolated 32-layer KV+workspace memory (GiB; Docs = distinct captured documents; IC = IsoCast). Ragged $B = 8$ covers [8K, 8K, 16K, 16K, 16K, 32K, 32K, 32K].}
+\label{tab:mistral_paged_decode}
+\input{tables/table_mistral_paged_decode.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Mistral-7B-Instruct-v0.3 per-step KV append and 512-token super-block closure cost (1-layer $\mu\text{s}$; 32-layer cache-cold closure spikes in ms, 2200 MHz locked).}
+\label{tab:mistral_append_closure}
+\input{tables/table_mistral_append_closure.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Mistral-7B-Instruct-v0.3 end-to-end prefill TTFT, isolated KV packing overhead, peak memory, and steady-state KV+workspace memory ($B = 1$, 32 layers, 2200 MHz locked).}
+\label{tab:mistral_prefill_ttft}
+\input{tables/table_mistral_prefill_ttft.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Mistral-7B-Instruct-v0.3 per-tier cell occupancy (\%), effective read traffic (B/tok per KV head), and single-layer relative $L_2$ error ($B = 8$, 6 sampled layers).}
+\label{tab:mistral_tier_occupancy}
+\input{tables/table_mistral_tier_occupancy.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Mistral-7B-Instruct-v0.3 one-at-a-time component ablation at 32K ($\varepsilon = 0.10$, \emph{balanced}, $B = 8$, 6 sampled layers).}
+\label{tab:mistral_component_ablation}
+\input{tables/table_mistral_component_ablation.tex}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Mistral-7B-Instruct-v0.3 storage (B/tok), far-cell read traffic, and single-layer mean / worst-head relative $L_2$ error at 32K ($B = 8$) vs.\ rotated matched-window NVFP4 ($\lambda = \mathbf{1}$) and sparse BF16 baselines.}
+\label{tab:mistral_rotated_sparse_baselines}
+\input{tables/table_mistral_rotated_sparse_baselines.tex}
+\end{table}
 
 \end{document}

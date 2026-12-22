@@ -195,7 +195,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--out-dir", default=default_kv_dir())
-    ap.add_argument("--layers", default="0,9,19,28,38,47")
+    ap.add_argument("--layers", default="auto", help="Comma-separated layer indices, or 'auto' for 6 evenly spaced layers")
+    ap.add_argument("--max-length", type=int, default=262144, help="Maximum context length to capture (e.g. 131072 for 128K, 32768 for 32K)")
+    ap.add_argument("--skip-existing", action="store_true", help="Skip lengths whose indep_kv_<L>.pt already exists (preserving exact stream offsets)")
     ap.add_argument("--start-offset", type=int, default=0)
     args = ap.parse_args()
 
@@ -205,9 +207,6 @@ def main():
     if free_gb < 34.0:
         print(f"WARNING: {args.out_dir} has only {free_gb:.1f} GiB free (full 6-layer capture needs ~31 GiB).", flush=True)
 
-    save_layers = [int(x) for x in args.layers.split(",")]
-    _CAP.save_layers = set(save_layers)
-
     tok = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(
         args.model, dtype=torch.bfloat16, device_map="balanced", local_files_only=True
@@ -216,9 +215,17 @@ def main():
     model.config._attn_implementation = "fi_capture_prefill"
 
     num_layers = len(model.model.layers)
+    if args.layers == "auto":
+        if num_layers == 48:
+            save_layers = [0, 9, 19, 28, 38, 47]
+        else:
+            save_layers = sorted({int(round(i * (num_layers - 1) / 5.0)) for i in range(6)})
+    else:
+        save_layers = [int(x) for x in args.layers.split(",")]
+    _CAP.save_layers = set(save_layers)
     H_q = int(model.config.num_attention_heads)
     H_kv = int(model.config.num_key_value_heads)
-    D = int(getattr(model.config, "head_dim", model.config.hidden_size // H_q))
+    D = int(getattr(model.config, "head_dim", None) or (model.config.hidden_size // H_q))
     layer_meta = {}
     for li in save_layers:
         attn = model.model.layers[li].self_attn
@@ -231,11 +238,18 @@ def main():
             "scaling": sc,
         }
 
-    total_toks_needed = sum(L * n_docs for L, n_docs, _, _ in CAPTURE_PLAN)
+    plan = [row for row in CAPTURE_PLAN if row[0] <= args.max_length]
+    assert plan, f"No capture lengths <= {args.max_length}"
+    total_toks_needed = sum(L * n_docs for L, n_docs, _, _ in plan)
     token_pool = load_disjoint_streams(tok, needed_total=total_toks_needed, start_offset=args.start_offset)
     cur_tok = 0
 
-    for target_L, n_docs, q_per_doc, spacing in CAPTURE_PLAN:
+    for target_L, n_docs, q_per_doc, spacing in plan:
+        out_path = os.path.join(args.out_dir, f"indep_kv_{target_L}.pt")
+        if args.skip_existing and os.path.exists(out_path):
+            print(f"Skipping existing {out_path} (advancing stream by {n_docs * target_L:,} tokens)", flush=True)
+            cur_tok += n_docs * target_L
+            continue
         streams = []
         for d_idx in range(n_docs):
             mod_off = MOD512_OFFSETS[d_idx % len(MOD512_OFFSETS)]

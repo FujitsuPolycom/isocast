@@ -122,9 +122,14 @@ class StaticLayerPoolManager:
         self.H_kv = int(H_kv)
         self.D = int(D)
         self.device = device
+        # Allocate one contiguous multi-layer backing pool so all layers can be packed in a
+        # single cross-layer CUDA wave while preserving zero-copy per-layer PagedIsoCastPool views.
+        self.unified_pool = cik.PagedIsoCastPool(
+            self.num_layers * self.num_pages, H_kv, D, device, allow_grow=False
+        )
         self.pools: List[cik.PagedIsoCastPool] = [
-            cik.PagedIsoCastPool(self.num_pages, H_kv, D, device, allow_grow=False)
-            for _ in range(self.num_layers)
+            self.unified_pool.slice_view(l * self.num_pages, self.num_pages)
+            for l in range(self.num_layers)
         ]
 
     def total_nbytes(self) -> int:
@@ -161,30 +166,20 @@ class ExactTailPool:
         self.slot_cap = int(slot_cap)
         self.raw_cap = int(raw_cap)
         self.device = device
-        self.k_pools = [
-            torch.empty((max_active_seqs, H_kv, slot_cap, D), device=device, dtype=torch.bfloat16)
-            for _ in range(num_layers)
-        ]
-        self.v_pools = [
-            torch.empty((max_active_seqs, H_kv, slot_cap, D), device=device, dtype=torch.bfloat16)
-            for _ in range(num_layers)
-        ]
-        self.raw_k_pools = [
-            torch.empty((max_active_seqs, H_kv, raw_cap, D), device=device, dtype=torch.bfloat16)
-            for _ in range(num_layers)
-        ]
-        self.raw_v_pools = [
-            torch.empty((max_active_seqs, H_kv, raw_cap, D), device=device, dtype=torch.bfloat16)
-            for _ in range(num_layers)
-        ]
-        self.s_q_pools = [
-            torch.empty((max_active_seqs, H_kv, D), device=device, dtype=torch.float32)
-            for _ in range(num_layers)
-        ]
-        self.s_k_pools = [
-            torch.empty((max_active_seqs, H_kv, D), device=device, dtype=torch.float32)
-            for _ in range(num_layers)
-        ]
+        # Single contiguous [num_layers, max_active_seqs, H_kv, ...] allocations with zero-copy
+        # per-layer views so cross-layer batched super-block closure runs in one kernel wave.
+        self._k_all = torch.empty((num_layers, max_active_seqs, H_kv, slot_cap, D), device=device, dtype=torch.bfloat16)
+        self._v_all = torch.empty((num_layers, max_active_seqs, H_kv, slot_cap, D), device=device, dtype=torch.bfloat16)
+        self._raw_k_all = torch.empty((num_layers, max_active_seqs, H_kv, raw_cap, D), device=device, dtype=torch.bfloat16)
+        self._raw_v_all = torch.empty((num_layers, max_active_seqs, H_kv, raw_cap, D), device=device, dtype=torch.bfloat16)
+        self._s_q_all = torch.empty((num_layers, max_active_seqs, H_kv, D), device=device, dtype=torch.float32)
+        self._s_k_all = torch.empty((num_layers, max_active_seqs, H_kv, D), device=device, dtype=torch.float32)
+        self.k_pools = [self._k_all[l] for l in range(num_layers)]
+        self.v_pools = [self._v_all[l] for l in range(num_layers)]
+        self.raw_k_pools = [self._raw_k_all[l] for l in range(num_layers)]
+        self.raw_v_pools = [self._raw_v_all[l] for l in range(num_layers)]
+        self.s_q_pools = [self._s_q_all[l] for l in range(num_layers)]
+        self.s_k_pools = [self._s_k_all[l] for l in range(num_layers)]
         self._free: List[int] = list(range(max_active_seqs - 1, -1, -1))
         self._free_set = set(self._free)
 
@@ -230,6 +225,8 @@ class PrefixBlockManager:
         self._hash_to_node: Dict[bytes, _PrefixNode] = {}
         self._page_to_node: Dict[int, _PrefixNode] = {}
         self._lru_evictable: "OrderedDict[int, _PrefixNode]" = OrderedDict()
+        self.pool_mgr.unified_pool._free.clear()
+        self.pool_mgr.unified_pool._free_set.clear()
         for p in self.pool_mgr.pools:
             p._free.clear()
             p._free_set.clear()
@@ -811,9 +808,9 @@ class PagedIsoCastEngine:
                     k_t_raw, v_t_raw, self.signs, s_k_l,
                     k_pool[sid : sid + 1], v_pool[sid : sid + 1],
                     out_tok_off=self.cfg.sink_tokens, stride_m=self.stride_m,
+                    k_raw_out=raw_k_pool[sid : sid + 1], v_raw_out=raw_v_pool[sid : sid + 1],
+                    raw_tok_off=0,
                 )
-                raw_k_pool[sid : sid + 1, :, :tail_len, :].copy_(k_t_raw)
-                raw_v_pool[sid : sid + 1, :, :tail_len, :].copy_(v_t_raw)
             st._layer_t_ex[layer_idx] = self.cfg.sink_tokens + tail_len
             st._layer_far_sb[layer_idx] = new_num_sb
             st._layer_raw_len[layer_idx] = tail_len
@@ -855,9 +852,9 @@ class PagedIsoCastEngine:
                         rem_k, rem_v, self.signs, s_k_l,
                         k_pool[sid : sid + 1], v_pool[sid : sid + 1],
                         out_tok_off=self.cfg.sink_tokens, stride_m=self.stride_m,
+                        k_raw_out=raw_k_pool[sid : sid + 1], v_raw_out=raw_v_pool[sid : sid + 1],
+                        raw_tok_off=0,
                     )
-                    raw_k_pool[sid : sid + 1, :, :rem_len, :].copy_(rem_k)
-                    raw_v_pool[sid : sid + 1, :, :rem_len, :].copy_(rem_v)
                 st._layer_t_ex[layer_idx] = self.cfg.sink_tokens + rem_len
                 st._layer_far_sb[layer_idx] = new_num_sb
                 st._layer_raw_len[layer_idx] = rem_len
@@ -867,9 +864,9 @@ class PagedIsoCastEngine:
                     k_bf, v_bf, self.signs, s_k_l,
                     k_pool[sid : sid + 1], v_pool[sid : sid + 1],
                     out_tok_off=old_t_ex, stride_m=self.stride_m,
+                    k_raw_out=raw_k_pool[sid : sid + 1], v_raw_out=raw_v_pool[sid : sid + 1],
+                    raw_tok_off=prev_raw_len,
                 )
-                raw_k_pool[sid : sid + 1, :, prev_raw_len : prev_raw_len + T_q, :].copy_(k_bf)
-                raw_v_pool[sid : sid + 1, :, prev_raw_len : prev_raw_len + T_q, :].copy_(v_bf)
                 st._layer_t_ex[layer_idx] = old_t_ex + T_q
                 st._layer_raw_len[layer_idx] = prev_raw_len + T_q
 

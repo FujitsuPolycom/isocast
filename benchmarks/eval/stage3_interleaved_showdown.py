@@ -786,77 +786,115 @@ def bench_e2e_closure_and_writekv(
             )
             b12x_times[kv_dt] = (time_graph_gpu(w_fn), time_graph_l2flush(w_fn, l2_buf, warmup=3, reps=15))
 
-        # 2. IsoCast: steady 1-tok raw_copy + unfused transform_exact AND 512-tok SB closure (zero redundant .clone()!)
-        pool = cik.PagedIsoCastPool(max(4, B * 2), H_kv, D, dev, allow_grow=False)
-        pt = torch.arange(B, device=dev, dtype=torch.int32).view(B, 1)
-        nc_dev = torch.full((B,), 16, device=dev, dtype=torch.int32)
-        tex_dev = torch.full((B,), 644, device=dev, dtype=torch.int32)
-        vref_prev = (torch.ones((B, H_kv, 1), device=dev, dtype=torch.float32) * 10.0, 4)
-        k_sb = k_sample[:, :, 4:516, :].expand(B, -1, -1, -1).contiguous()
-        v_sb = v_sample[:, :, 4:516, :].expand(B, -1, -1, -1).contiguous()
-        k_ex = torch.empty((B, H_kv, 768, D), device=dev, dtype=torch.bfloat16)
-        v_ex = torch.empty((B, H_kv, 768, D), device=dev, dtype=torch.bfloat16)
-        raw_k = torch.empty((B, H_kv, 704, D), device=dev, dtype=torch.bfloat16)
-        raw_v = torch.empty((B, H_kv, 704, D), device=dev, dtype=torch.bfloat16)
-        raw_k[:, :, :640, :].copy_(k_sample[:, :, 4:644, :].expand(B, -1, -1, -1))
-        raw_v[:, :, :640, :].copy_(v_sample[:, :, 4:644, :].expand(B, -1, -1, -1))
+        # 2. IsoCast: fused 1-kernel steady append AND cross-layer batched + 1-layer staggered 512-tok SB closure!
+        # Single-layer views for steady 1-tok fused append & 1-layer-per-step staggered closure (uses 64-tok slack in ExactTailPool)
+        pool_1l = cik.PagedIsoCastPool(max(4, B * 2), H_kv, D, dev, allow_grow=False)
+        pt_1l = torch.arange(B, device=dev, dtype=torch.int32).view(B, 1)
+        vref_1l = (torch.ones((B, H_kv, 1), device=dev, dtype=torch.float32) * 10.0, 4)
+        k_sb_1l = k_sample[:, :, 4:516, :].expand(B, -1, -1, -1).contiguous()
+        v_sb_1l = v_sample[:, :, 4:516, :].expand(B, -1, -1, -1).contiguous()
+        k_ex_1l = torch.empty((B, H_kv, 768, D), device=dev, dtype=torch.bfloat16)
+        v_ex_1l = torch.empty((B, H_kv, 768, D), device=dev, dtype=torch.bfloat16)
+        raw_k_1l = torch.empty((B, H_kv, 704, D), device=dev, dtype=torch.bfloat16)
+        raw_v_1l = torch.empty((B, H_kv, 704, D), device=dev, dtype=torch.bfloat16)
+        raw_k_1l[:, :, :640, :].copy_(k_sample[:, :, 4:644, :].expand(B, -1, -1, -1))
+        raw_v_1l[:, :, :640, :].copy_(v_sample[:, :, 4:644, :].expand(B, -1, -1, -1))
         k1_b = k_sample[:, :, 0:1, :].expand(B, -1, -1, -1).contiguous()
         v1_b = v_sample[:, :, 0:1, :].expand(B, -1, -1, -1).contiguous()
-        lam_B = lam_b.expand(B, -1, -1).contiguous()
-        sk_B = sk_b.expand(B, -1, -1).contiguous()
+        lam_1l = lam_b.expand(B, -1, -1).contiguous()
+        sk_1l = sk_b.expand(B, -1, -1).contiguous()
+        nc_dev = torch.full((B,), 16, device=dev, dtype=torch.int32)
+        tex_dev = torch.full((B,), 644, device=dev, dtype=torch.int32)
 
-        copy_fn = lambda: (raw_k[:, :, 128:129, :].copy_(k1_b), raw_v[:, :, 128:129, :].copy_(v1_b))
-        unfused_fn = lambda: (
-            raw_k[:, :, 128:129, :].copy_(k1_b),
-            raw_v[:, :, 128:129, :].copy_(v1_b),
-            cik.transform_exact_v3_cuda(k1_b, v1_b, signs, sk_B, k_ex, v_ex, 132, stride_m),
+        # Fused 1-kernel steady append (writes raw_k/raw_v[128] + transformed k_ex/v_ex[132] in ONE launch!)
+        fused_append_fn = lambda: cik.transform_exact_v3_cuda(
+            k1_b, v1_b, signs, sk_1l, k_ex_1l, v_ex_1l, 132, stride_m,
+            k_raw_out=raw_k_1l, v_raw_out=raw_v_1l, raw_tok_off=128,
         )
-        ic_copy_w = time_graph_gpu(copy_fn)
-        ic_copy_c = time_graph_l2flush(copy_fn, l2_buf, warmup=3, reps=15)
-        ic_unfused_w = time_graph_gpu(unfused_fn)
-        ic_unfused_c = time_graph_l2flush(unfused_fn, l2_buf, warmup=3, reps=15)
+        ic_fused_w = time_graph_gpu(fused_append_fn)
+        ic_fused_c = time_graph_l2flush(fused_append_fn, l2_buf, warmup=3, reps=15)
 
-        def _do_closure():
+        # Single-layer closure (used for 1-layer-per-step staggered closure inside ExactTailPool's 64-tok slack)
+        def _do_closure_1l():
             cik.bisect_and_pack_v3_cuda(
-                k_sb, v_sb, signs, lam_d=lam_B, signs_k=sk_B, w_d=w_d,
+                k_sb_1l, v_sb_1l, signs, lam_d=lam_1l, signs_k=sk_1l, w_d=w_d,
                 lam_v=cfg.joint_kv_bisect_lam, phase_cluster=cfg.phase_cluster,
-                v_ref_state=vref_prev, stride_m=stride_m, pool=pool, page_table=pt, page_off=0,
+                v_ref_state=vref_1l, stride_m=stride_m, pool=pool_1l, page_table=pt_1l, page_off=0,
             )
-            # [512:640] and [0:128] are strictly non-overlapping -> direct copy with zero redundant .clone()!
-            raw_k[:, :, :128, :].copy_(raw_k[:, :, 512:640, :])
-            raw_v[:, :, :128, :].copy_(raw_v[:, :, 512:640, :])
-            cik.transform_exact_v3_cuda(raw_k[:, :, :128, :], raw_v[:, :, :128, :], signs, sk_B, k_ex, v_ex, 4, stride_m)
+            cik.transform_exact_v3_cuda(
+                raw_k_1l[:, :, 512:640, :], raw_v_1l[:, :, 512:640, :], signs, sk_1l, k_ex_1l, v_ex_1l, 4, stride_m,
+                k_raw_out=raw_k_1l, v_raw_out=raw_v_1l, raw_tok_off=0,
+            )
             nc_dev.fill_(32)
             tex_dev.fill_(132)
 
-        sb_w = time_graph_gpu(_do_closure, warmup=3, reps=15)
-        sb_c = time_graph_l2flush(_do_closure, l2_buf, warmup=3, reps=15)
+        sb_1l_w = time_graph_gpu(_do_closure_1l, warmup=3, reps=15)
+        sb_1l_c = time_graph_l2flush(_do_closure_1l, l2_buf, warmup=3, reps=15)
+
+        # Cross-layer batched closure: pack ALL num_model_layers in ONE GPU wave into a unified multi-layer pool!
+        BL = num_model_layers * B
+        pool_all = cik.PagedIsoCastPool(BL, H_kv, D, dev, allow_grow=False)
+        pt_all = torch.arange(BL, device=dev, dtype=torch.int32).view(BL, 1)
+        vref_all = (torch.ones((BL, H_kv, 1), device=dev, dtype=torch.float32) * 10.0, 4)
+        k_sb_all = k_sample[:, :, 4:516, :].expand(BL, -1, -1, -1).contiguous()
+        v_sb_all = v_sample[:, :, 4:516, :].expand(BL, -1, -1, -1).contiguous()
+        k_ex_all = torch.empty((BL, H_kv, 768, D), device=dev, dtype=torch.bfloat16)
+        v_ex_all = torch.empty((BL, H_kv, 768, D), device=dev, dtype=torch.bfloat16)
+        raw_k_all = torch.empty((BL, H_kv, 704, D), device=dev, dtype=torch.bfloat16)
+        raw_v_all = torch.empty((BL, H_kv, 704, D), device=dev, dtype=torch.bfloat16)
+        raw_k_all[:, :, :640, :].copy_(k_sample[:, :, 4:644, :].expand(BL, -1, -1, -1))
+        raw_v_all[:, :, :640, :].copy_(v_sample[:, :, 4:644, :].expand(BL, -1, -1, -1))
+        lam_all = lam_b.expand(BL, -1, -1).contiguous()
+        sk_all = sk_b.expand(BL, -1, -1).contiguous()
+
+        def _do_closure_batched_all_layers():
+            cik.bisect_and_pack_v3_cuda(
+                k_sb_all, v_sb_all, signs, lam_d=lam_all, signs_k=sk_all, w_d=w_d,
+                lam_v=cfg.joint_kv_bisect_lam, phase_cluster=cfg.phase_cluster,
+                v_ref_state=vref_all, stride_m=stride_m, pool=pool_all, page_table=pt_all, page_off=0,
+            )
+            cik.transform_exact_v3_cuda(
+                raw_k_all[:, :, 512:640, :], raw_v_all[:, :, 512:640, :], signs, sk_all, k_ex_all, v_ex_all, 4, stride_m,
+                k_raw_out=raw_k_all, v_raw_out=raw_v_all, raw_tok_off=0,
+            )
+            nc_dev.fill_(32)
+            tex_dev.fill_(132)
+
+        sb_batched_all_w_us = time_graph_gpu(_do_closure_batched_all_layers, warmup=3, reps=15)
+        sb_batched_all_c_us = time_graph_l2flush(_do_closure_batched_all_layers, l2_buf, warmup=3, reps=15)
+        sb_batched_1l_w = sb_batched_all_w_us / num_model_layers
+        sb_batched_1l_c = sb_batched_all_c_us / num_model_layers
+
         if B == 1:
-            b1_spike_warm_ms = sb_w * num_model_layers / 1000.0
-            b1_spike_cold_ms = sb_c * num_model_layers / 1000.0
-        sim_spike_warm_ms = sb_w * num_model_layers / 1000.0
-        sim_spike_cold_ms = sb_c * num_model_layers / 1000.0
-        ic_amort_w = ic_unfused_w + sb_w / 512.0
-        ic_amort_c = ic_unfused_c + sb_c / 512.0
+            b1_spike_warm_ms = sb_batched_all_w_us / 1000.0
+            b1_spike_cold_ms = sb_batched_all_c_us / 1000.0
+        sim_spike_warm_ms = sb_batched_all_w_us / 1000.0
+        sim_spike_cold_ms = sb_batched_all_c_us / 1000.0
+        ic_amort_w = ic_fused_w + sb_batched_1l_w / 512.0
+        ic_amort_c = ic_fused_c + sb_batched_1l_c / 512.0
 
         print(
             f"  B={B:2d} | b12x 4k/4kv (warm|cold): {b12x_times['nvfp4_4o6k'][0]:5.2f}/{b12x_times['nvfp4_4o6kv'][0]:5.2f}u | "
             f"{b12x_times['nvfp4_4o6k'][1]:5.2f}/{b12x_times['nvfp4_4o6kv'][1]:5.2f}u | "
-            f"IC unfused+sb/512 (warm|cold): {ic_amort_w:5.2f}u | {ic_amort_c:5.2f}u | "
-            f"SB spike stag/simul (cold): {b1_spike_cold_ms:.2f}/{sim_spike_cold_ms:.2f} ms",
+            f"IC fused+sb/512 (warm|cold): {ic_amort_w:5.2f}u | {ic_amort_c:5.2f}u | "
+            f"SB batched {num_model_layers}L stag/simul (cold): {b1_spike_cold_ms:.2f}/{sim_spike_cold_ms:.2f} ms "
+            f"(1L-staggered: {sb_1l_c/1000.0:.2f} ms)",
             flush=True,
         )
         out_stats[f"B{B}"] = {
             "b12x_4o6k_warm_cold_us_1l": b12x_times["nvfp4_4o6k"],
             "b12x_4o6kv_warm_cold_us_1l": b12x_times["nvfp4_4o6kv"],
-            "ic_raw_copy_warm_cold_us_1l": (ic_copy_w, ic_copy_c),
-            "ic_unfused_append_warm_cold_us_1l": (ic_unfused_w, ic_unfused_c),
-            "ic_sb_closure_warm_cold_us_1l": (sb_w, sb_c),
+            "ic_fused_append_warm_cold_us_1l": (ic_fused_w, ic_fused_c),
+            "ic_sb_closure_1l_warm_cold_us": (sb_1l_w, sb_1l_c),
+            "ic_sb_closure_batched_warm_cold_us_1l": (sb_batched_1l_w, sb_batched_1l_c),
             "ic_sb_staggered_spike_warm_cold_ms": (b1_spike_warm_ms, b1_spike_cold_ms),
             "ic_sb_simultaneous_spike_warm_cold_ms": (sim_spike_warm_ms, sim_spike_cold_ms),
-            "ic_total_amort_unfused_warm_cold_us_1l": (ic_amort_w, ic_amort_c),
+            "ic_sb_1layer_stagger_spike_warm_cold_ms": (sb_1l_w / 1000.0, sb_1l_c / 1000.0),
+            "ic_total_amort_fused_warm_cold_us_1l": (ic_amort_w, ic_amort_c),
         }
-        del kc, vc, ks, vs, pool, pt, nc_dev, tex_dev, k_sb, v_sb, k_ex, v_ex, raw_k, raw_v
+        del kc, vc, ks, vs, pool_1l, pt_1l, nc_dev, tex_dev, k_sb_1l, v_sb_1l, k_ex_1l, v_ex_1l, raw_k_1l, raw_v_1l
+        del pool_all, pt_all, k_sb_all, v_sb_all, k_ex_all, v_ex_all, raw_k_all, raw_v_all, lam_all, sk_all
+        cik._PACK_WORKSPACES.clear()
         torch.cuda.empty_cache()
     return out_stats
 
@@ -882,16 +920,15 @@ def assemble_batch(snap: dict, li: int, B: int, dev: torch.device):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kv-dir", default=default_kv_dir())
+    ap.add_argument("--max-length", type=int, default=262144, help="Maximum context length to benchmark (e.g. 131072 or 32768)")
     ap.add_argument("--presoak-sec", type=float, default=30.0, help="GPU thermal/clock pre-soak duration in seconds")
     ap.add_argument("--no-diagnostics", action="store_true", help="Omit MW-NVFP4 and IsoCast eps=0 ceiling diagnostic rows")
+    ap.add_argument("--append-only-update", action="store_true", help="Re-benchmark only append_closure and update existing --json-out in place")
     ap.add_argument("--json-out", default="auto", help="JSON output path (default: results/<model>_stage3_showdown.json; pass '' to disable)")
     args = ap.parse_args()
+    lengths = [L for L in LENGTHS if L <= args.max_length]
+    assert lengths, f"No lengths <= {args.max_length}"
     inc_diag = not args.no_diagnostics
-
-    dev = torch.device("cuda:0")
-    presoak_gpu(dev, args.presoak_sec)
-    telemetry_start = _query_gpu_telemetry(dev.index)
-    l2_buf = torch.empty(256 * 1024 * 1024, dtype=torch.uint8, device=dev)
 
     snap0 = torch.load(os.path.join(args.kv_dir, f"indep_kv_{LENGTHS[0]}.pt"), map_location="cpu", weights_only=False)
     num_model_layers = int(snap0["num_model_layers"])
@@ -900,6 +937,22 @@ def main():
     model_name = snap0["model"]
     H_q = int(snap0["H_q"])
     json_path = _default_json_path(model_name, "stage3_showdown") if args.json_out == "auto" else args.json_out
+
+    if args.append_only_update:
+        assert json_path and os.path.exists(json_path), f"--append-only-update requires existing {json_path}"
+        with open(json_path, "r") as f:
+            existing_check = json.load(f)
+        assert existing_check.get("model") == model_name, (
+            f"--append-only-update model mismatch: {existing_check.get('model')} vs {model_name}"
+        )
+        assert int(existing_check.get("num_model_layers", -1)) == num_model_layers, (
+            f"--append-only-update layer mismatch: {existing_check.get('num_model_layers')} vs {num_model_layers}"
+        )
+
+    dev = torch.device("cuda:0")
+    presoak_gpu(dev, args.presoak_sec)
+    telemetry_start = _query_gpu_telemetry(dev.index)
+    l2_buf = torch.empty(256 * 1024 * 1024, dtype=torch.uint8, device=dev)
 
     print(f"=== INTERLEAVED SHOWDOWN: {model_name} ({num_model_layers}L, H_q={H_q}, H_kv={snap0['H_kv']}, D={snap0['D']}) ===", flush=True)
     print("ALL methods timed INTERLEAVED in the SAME run on independent document streams + stratified mod-512 offsets + 2x L2 flush.", flush=True)
@@ -927,6 +980,18 @@ def main():
         print("", flush=True)
         del snap0
         gc.collect()
+
+        if args.append_only_update:
+            with open(json_path, "r") as f:
+                existing = json.load(f)
+            existing["append_closure"] = json_out["append_closure"]
+            existing["append_closure_presoak_sec"] = args.presoak_sec
+            existing["append_closure_telemetry_start"] = telemetry_start
+            existing["append_closure_telemetry_end"] = _query_gpu_telemetry(dev.index)
+            with open(json_path, "w") as f:
+                json.dump(existing, f, indent=2)
+            print(f"Updated append_closure in {json_path}", flush=True)
+            return
 
         def _run_batch_across_layers(cfg_label, n_docs_used, get_layer_batch_fn, is_ragged: bool = False):
             cik._WORKSPACES.clear()
@@ -1015,7 +1080,7 @@ def main():
                 },
             })
 
-        for L in LENGTHS:
+        for L in lengths:
             snap = torch.load(os.path.join(args.kv_dir, f"indep_kv_{L}.pt"), map_location="cpu", weights_only=False)
             n_docs = int(snap["n_indep_docs"])
             for B in BATCHES:
@@ -1028,37 +1093,45 @@ def main():
             gc.collect()
 
         # Ragged B=8: 8 genuinely distinct independent documents covering ALL 8 mod-512 offsets (low CPU RAM!)
-        print("\n=== Ragged B=8 (8 Genuinely Independent Documents Covering All 8 Mod-512 Offsets) ===", flush=True)
-        rag_specs = [(8192, 7), (16384, 3), (32768, 4), (32768, 5), (65536, 6), (131072, 1), (131072, 2), (262144, 0)]
-        rag_streams = []
-        om_by_layer = {}
-        for L_need in sorted({x[0] for x in rag_specs}):
-            sp = torch.load(os.path.join(args.kv_dir, f"indep_kv_{L_need}.pt"), map_location="cpu", weights_only=False)
-            if not om_by_layer:
-                for li in save_layers:
-                    om_by_layer[li] = sp["streams"][0]["layers"][li]["omega_rms"]
-            for Lb, d_i in rag_specs:
-                if Lb == L_need:
-                    rag_streams.append((Lb, d_i, sp["streams"][d_i]))
-            del sp
-            gc.collect()
-        # Restore exact rag_specs order
-        order_map = {(Lb, d_i): st for Lb, d_i, st in rag_streams}
-        ordered_rag = [order_map[k] for k in rag_specs]
+        max_L = lengths[-1]
+        if max_L >= 262144:
+            rag_specs = [(8192, 7), (16384, 3), (32768, 4), (32768, 5), (65536, 6), (131072, 1), (131072, 2), (262144, 0)]
+        elif max_L >= 131072:
+            rag_specs = [(8192, 7), (16384, 3), (32768, 4), (32768, 5), (65536, 6), (65536, 2), (131072, 1), (131072, 0)]
+        elif max_L >= 32768:
+            rag_specs = [(8192, 7), (8192, 6), (16384, 3), (16384, 4), (16384, 5), (32768, 2), (32768, 1), (32768, 0)]
+        else:
+            rag_specs = []
+        if rag_specs:
+            print(f"\n=== Ragged B=8 ({[L//1024 for L, _ in rag_specs]}K; 8 Independent Docs Covering All 8 Mod-512 Offsets) ===", flush=True)
+            rag_streams = []
+            om_by_layer = {}
+            for L_need in sorted({x[0] for x in rag_specs}):
+                sp = torch.load(os.path.join(args.kv_dir, f"indep_kv_{L_need}.pt"), map_location="cpu", weights_only=False)
+                if not om_by_layer:
+                    for li in save_layers:
+                        om_by_layer[li] = sp["streams"][0]["layers"][li]["omega_rms"]
+                for Lb, d_i in rag_specs:
+                    if Lb == L_need:
+                        rag_streams.append((Lb, d_i, sp["streams"][d_i]))
+                del sp
+                gc.collect()
+            order_map = {(Lb, d_i): st for Lb, d_i, st in rag_streams}
+            ordered_rag = [order_map[k] for k in rag_specs]
 
-        def _get_rag(li):
-            k_l, v_l, lam_l, q_l, r_l = [], [], [], [], []
-            for st in ordered_rag:
-                ld = st["layers"][li]
-                L_eff = ld["kv_lens"][-1]
-                k_l.append(ld["k"][:, :, :L_eff, :].to(dev))
-                v_l.append(ld["v"][:, :, :L_eff, :].to(dev))
-                lam_l.append(ld["lam_v3"])
-                q_l.append(ld["q_list"][-1:].to(dev))
-                r_l.append(ld["out_sdpa_list"][-1:].squeeze(1).to(dev))
-            return k_l, v_l, lam_l, torch.cat(q_l, dim=0).contiguous(), torch.cat(r_l, dim=0).contiguous(), om_by_layer[li].to(dev)
+            def _get_rag(li):
+                k_l, v_l, lam_l, q_l, r_l = [], [], [], [], []
+                for st in ordered_rag:
+                    ld = st["layers"][li]
+                    L_eff = ld["kv_lens"][-1]
+                    k_l.append(ld["k"][:, :, :L_eff, :].to(dev))
+                    v_l.append(ld["v"][:, :, :L_eff, :].to(dev))
+                    lam_l.append(ld["lam_v3"])
+                    q_l.append(ld["q_list"][-1:].to(dev))
+                    r_l.append(ld["out_sdpa_list"][-1:].squeeze(1).to(dev))
+                return k_l, v_l, lam_l, torch.cat(q_l, dim=0).contiguous(), torch.cat(r_l, dim=0).contiguous(), om_by_layer[li].to(dev)
 
-        _run_batch_across_layers("Ragged B=8", 8, _get_rag, is_ragged=True)
+            _run_batch_across_layers("Ragged B=8", 8, _get_rag, is_ragged=True)
 
     json_out["gpu_telemetry_end"] = _query_gpu_telemetry(dev.index)
     if json_path:
