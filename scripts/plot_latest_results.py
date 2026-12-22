@@ -1263,7 +1263,11 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
         ax2.spines["top"].set_visible(False); ax2.spines["right"].set_visible(False)
         ax2.legend(loc="upper left", bbox_to_anchor=(0.02, 0.72), frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.1)
 
-        floor_vals = list(s6.get("zero_kv_floor_ms", {}).values())
+        floor_vals = [
+            v["ms_step"]
+            for v in s6.get("compute_only_32l", {}).values()
+            if isinstance(v, dict) and "ms_step" in v
+        ]
         floor_str = f"{min(floor_vals):.1f}–{max(floor_vals):.1f} ms/step" if floor_vals else "10.3–10.8 ms/step"
         fig.text(
             0.5, 0.018,

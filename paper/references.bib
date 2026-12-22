@@ -1,8 +1,31 @@
+@inproceedings{ashkboos2024quarot,
+  title={{QuaRot}: Outlier-Free 4-Bit Inference in Rotated {LLMs}},
+  author={Ashkboos, Saleh and Mohtashami, Amirkeivan and Croci, Maximilian L. and Li, Bo and Cameron, Pashmina and Jaggi, Martin and Alistarh, Dan and Hoefler, Torsten and Hensman, James},
+  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
+  year={2024},
+  note={arXiv:2404.00456}
+}
+
 @article{calver2026runtime,
-  title={Runtime-Certified Bounded-Error Quantized Attention: Per-Head, Per-Step Error Bounds for Compressed {KV} Caches with Dense {FP16} Fallback},
-  author={Calver, D.},
+  title={Runtime-Certified Bounded-Error Quantized Attention},
+  author={Calver, Dean},
   journal={arXiv preprint arXiv:2605.20868},
   year={2026}
+}
+
+@inproceedings{dao2024flashattention2,
+  title={{FlashAttention-2}: Faster Attention with Better Parallelism and Work Partitioning},
+  author={Dao, Tri},
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2024},
+  note={arXiv:2307.08691}
+}
+
+@article{grattafiori2024llama3,
+  title={The {Llama 3} Herd of Models},
+  author={Grattafiori, Aaron and Dubey, Abhimanyu and Jauhri, Abhinav and Pandey, Abhinav and Kadian, Abhishek and others},
+  journal={arXiv preprint arXiv:2407.21783},
+  year={2024}
 }
 
 @inproceedings{hooper2024kvquant,
@@ -15,7 +38,7 @@
 
 @inproceedings{hooper2025multipole,
   title={Multipole Attention for Efficient Long Context Reasoning},
-  author={Hooper, Coleman and Zhao, S. and Manolache, L. and Kim, Sehoon and Mahoney, Michael W. and Shao, Yakun Sophia and Keutzer, Kurt and Gholami, Amir},
+  author={Hooper, Coleman and Zhao, Sebastian and Manolache, Luca and Kim, Sehoon and Mahoney, Michael W. and Shao, Yakun Sophia and Keutzer, Kurt and Gholami, Amir},
   booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
   year={2025},
   note={arXiv:2506.13059}
@@ -37,16 +60,23 @@
   note={arXiv:2104.02112}
 }
 
+@article{jiang2023mistral,
+  title={Mistral {7B}},
+  author={Jiang, Albert Q. and Sablayrolles, Alexandre and Mensch, Arthur and Bamford, Chris and Chaplot, Devendra Singh and de las Casas, Diego and Bressand, Florian and Lengyel, Gianna and Lample, Guillaume and Saulnier, Lucile and Lavaud, L{\'e}lio Renard and Lachaux, Marie-Anne and Stock, Pierre and Le Scao, Teven and Lavril, Thibaut and Wang, Thomas and Lacroix, Timoth{\'e}e and El Sayed, William},
+  journal={arXiv preprint arXiv:2310.06825},
+  year={2023}
+}
+
 @article{kalyanarangan2026fathom,
   title={Fathom: Per-Query Read Depth for Sparse Decoding over Offloaded {KV} Caches},
-  author={Kalyanarangan, V.},
+  author={Kalyanarangan, Vivek},
   journal={arXiv preprint arXiv:2609.17652},
   year={2026}
 }
 
 @article{liang2026blockgtq,
   title={{Block-GTQ}: {RoPE}-Block Rate Allocation for {KV}-Cache Quantization},
-  author={Liang, F. and Zhang, Y. and Jia, J.},
+  author={Liang, Fengfeng and Zhang, Yuechen and Jia, Jiaya},
   journal={arXiv preprint arXiv:2606.24033},
   year={2026}
 }
@@ -57,6 +87,46 @@
   booktitle={International Conference on Machine Learning (ICML)},
   year={2024},
   note={arXiv:2402.02750}
+}
+
+@inproceedings{liu2025spinquant,
+  title={{SpinQuant}: {LLM} Quantization with Learned Rotations},
+  author={Liu, Zechun and Zhao, Changsheng and Fedorov, Igor and Soran, Bilge and Choudhary, Dhruv and Krishnamoorthi, Raghuraman and Chandra, Vikas and Tian, Yuandong and Blankevoort, Tijmen},
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2025},
+  note={arXiv:2405.16406}
+}
+
+@article{lloyd1982least,
+  title={Least Squares Quantization in {PCM}},
+  author={Lloyd, Stuart P.},
+  journal={IEEE Transactions on Information Theory},
+  volume={28},
+  number={2},
+  pages={129--137},
+  year={1982},
+  doi={10.1109/TIT.1982.1056489}
+}
+
+@article{max1960quantizing,
+  title={Quantizing for Minimum Distortion},
+  author={Max, Joel},
+  journal={IRE Transactions on Information Theory},
+  volume={6},
+  number={1},
+  pages={7--12},
+  year={1960},
+  doi={10.1109/TIT.1960.1057548}
+}
+
+@article{su2024roformer,
+  title={{RoFormer}: Enhanced Transformer with Rotary Position Embedding},
+  author={Su, Jianlin and Lu, Yu and Pan, Shengfeng and Murtadha, Ahmed and Wen, Bo and Liu, Yunfeng},
+  journal={Neurocomputing},
+  volume={568},
+  pages={127063},
+  year={2024},
+  note={arXiv:2104.09864}
 }
 
 @inproceedings{tang2024quest,
@@ -77,9 +147,17 @@
 
 @article{tuncer2026quantized,
   title={Quantized Keys Steal Attention: Bias Correction for {KV}-Cache Compression in Video Diffusion},
-  author={Tuncer, T. and Becker, F. and Pfeil, T.},
+  author={Tuncer, Tuna and Becker, Felix and Pfeil, Thomas},
   journal={arXiv preprint arXiv:2605.26266},
   year={2026}
+}
+
+@inproceedings{xiao2024streamingllm,
+  title={Efficient Streaming Language Models with Attention Sinks},
+  author={Xiao, Guangxuan and Tian, Yuandong and Chen, Beidi and Han, Song and Lewis, Mike},
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2024},
+  note={arXiv:2309.17453}
 }
 
 @inproceedings{xiao2025duoattention,
@@ -90,12 +168,27 @@
   note={arXiv:2410.10819}
 }
 
+@article{yang2025qwen3,
+  title={{Qwen3} Technical Report},
+  author={Yang, An and Li, Anfeng and Yang, Baosong and Zhang, Beichen and Hui, Binyuan and Zheng, Bo and Yu, Bowen and Gao, Chang and Huang, Chengen and Lv, Chenxu and others},
+  journal={arXiv preprint arXiv:2505.09388},
+  year={2025}
+}
+
 @inproceedings{yang2026lessismore,
   title={Less Is More: Fast and Accurate Reasoning with Cross-Head Unified Sparse Attention},
-  author={Yang, L. and Zhang, Z. and Jain, A. and Cao, S. and Yuan, B. and Chen, Y. and Jia, Z. and Netravali, R.},
+  author={Yang, Lijie and Zhang, Zhihao and Jain, Arti and Cao, Shijie and Yuan, Baihong and Chen, Yiwei and Jia, Zhihao and Netravali, Ravi},
   booktitle={International Conference on Machine Learning (ICML)},
   year={2026},
   note={arXiv:2508.07101}
+}
+
+@inproceedings{ye2025flashinfer,
+  title={{FlashInfer}: Efficient and Customizable Attention Engine for {LLM} Inference Serving},
+  author={Ye, Zihao and Chen, Lequn and Lai, Ruihang and Lin, Wuwei and Zhang, Yineng and Wang, Stephanie and Chen, Tianqi and Kasikci, Baris and Grover, Vinod and Krishnamurthy, Arvind and Ceze, Luis},
+  booktitle={Proceedings of Machine Learning and Systems (MLSys)},
+  year={2025},
+  note={arXiv:2501.01005}
 }
 
 @inproceedings{zandieh2025qjl,
@@ -108,7 +201,7 @@
 
 @inproceedings{zandieh2026turboquant,
   title={{TurboQuant}: Online Vector Quantization with Near-optimal Distortion Rate},
-  author={Zandieh, Amir and Daliri, Majid and Hadian, M. and Mirrokni, Vahab},
+  author={Zandieh, Amir and Daliri, Majid and Hadian, Majid and Mirrokni, Vahab},
   booktitle={International Conference on Learning Representations (ICLR)},
   year={2026},
   note={arXiv:2504.19874}

@@ -496,7 +496,7 @@ def md_table_ruler_extended(s7: dict) -> str:
         "| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     task_lbl = {
-        "vt": "Variable Tracking (5-hop)",
+        "vt": "Variable Tracking (5-var, 4-hop)",
         "cwe": "Common Word Extraction (10 words)",
         "niah_mk": "Multi-Key NIAH (8 keys)",
     }
@@ -1115,7 +1115,7 @@ def tex_table_ruler_extended(s7: dict) -> str:
         r"\textbf{\isohead{IsoCast\\bal}} & \textbf{\isohead{IsoCast\\fast}}"
     )
     task_lbl = {
-        "vt": "Variable Tracking (5-hop)",
+        "vt": "Variable Tracking (5-var, 4-hop)",
         "cwe": "Common Word Extraction (10 words)",
         "niah_mk": "Multi-Key NIAH (8 keys)",
     }
