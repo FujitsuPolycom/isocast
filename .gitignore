@@ -29,7 +29,6 @@ dist/
 .cache/
 data_cache/
 checkpoints/
-results/
 artifacts_repro/
 *.pt.tmp
 .DS_Store

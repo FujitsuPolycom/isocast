@@ -1,4 +1,4 @@
-name: LaTeX Build and Hygiene Check
+name: Tables, Figures, and LaTeX Build
 
 on:
   push:
@@ -10,11 +10,23 @@ permissions:
   contents: read
 
 jobs:
-  latex-build:
+  verify-and-latex:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install table and figure generation dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install "numpy>=1.26" "matplotlib>=3.8"
 
       - name: Verify zero compiled PDFs tracked in Git
         run: |
@@ -25,8 +37,10 @@ jobs:
             exit 1
           fi
 
-      # Add Python setup, ruff lint, reproduction audit, pytest, and table/figure
-      # regeneration steps here once companion Python code is added.
+      - name: Regenerate LaTeX tables and figures from committed JSON results
+        run: |
+          python3 scripts/populate_paper_metrics.py --primary-clock 2200 --out-tex-dir paper/tables
+          python3 scripts/plot_latest_results.py --primary-clock 2200 --out-dir paper/figures
 
       - name: Install TeX Live and latexmk
         run: |
@@ -38,6 +52,7 @@ jobs:
             texlive-latex-recommended \
             texlive-latex-extra \
             texlive-fonts-recommended \
+            texlive-fonts-extra \
             texlive-bibtex-extra \
             texlive-plain-generic \
             texlive-science

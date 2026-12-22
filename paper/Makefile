@@ -1,15 +1,23 @@
-.PHONY: all pdf release-assets clean
+.PHONY: all tables figures pdf release-assets clean
 
+PYTHON ?= $(shell if [ -x ../.venv/bin/python ]; then echo ../.venv/bin/python; else echo python3; fi)
 LATEXMK ?= latexmk
 TECTONIC ?= tectonic
 VERSION ?= v0.1.0-dev
+PRIMARY_CLOCK ?= 2200
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || date +%s)
 REPO_ROOT := $(abspath ..)
 RELEASE_DIR := $(REPO_ROOT)/release
 
-all: pdf
+all: tables figures pdf
 
-pdf: main.tex references.bib
+tables:
+	$(PYTHON) ../scripts/populate_paper_metrics.py --primary-clock $(PRIMARY_CLOCK) --out-tex-dir tables
+
+figures:
+	$(PYTHON) ../scripts/plot_latest_results.py --primary-clock $(PRIMARY_CLOCK) --out-dir figures
+
+pdf: tables figures main.tex references.bib
 	@if command -v $(LATEXMK) >/dev/null 2>&1 && command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1; then \
 		$(LATEXMK) -pdf -interaction=nonstopmode -halt-on-error main.tex; \
 	elif command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1; then \
@@ -24,7 +32,7 @@ pdf: main.tex references.bib
 		exit 1; \
 	fi
 
-release-assets: main.tex references.bib
+release-assets: tables figures main.tex references.bib
 	@mkdir -p $(RELEASE_DIR)
 	@printf '\\ifx\\pdfinfoomitdate\\undefined\\else\\pdfinfoomitdate=1\\pdfsuppressptexinfo=-1\\pdftrailerid{}\\fi\\input{main.tex}\n' > release_main.tex
 	@if command -v $(LATEXMK) >/dev/null 2>&1 && command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1; then \

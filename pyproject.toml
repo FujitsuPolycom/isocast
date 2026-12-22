@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "isocast"
+version = "0.1.0"
+description = "IsoCast: Isometric Cascade Attention — training-free martingale posterior KV compression and paged CUDA decode"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "torch>=2.6",
+    "triton>=3.2",
+]
+
+[project.optional-dependencies]
+eval = [
+    "transformers>=4.50",
+    "huggingface-hub>=0.25",
+    "pyarrow>=15.0",
+    "flashinfer-python>=0.7",
+]
+plots = [
+    "matplotlib>=3.8",
+]
+all = [
+    "isocast[eval,plots]",
+]
+
+[tool.setuptools]
+py-modules = [
+    "isometric_cascade_attn",
+    "cuda_isocast_kernels",
+    "paged_isocast_engine",
+]
