@@ -10,9 +10,9 @@
 \begin{tabularx}{\textwidth}{cYYYYYY}
 \arrayrulecolor{ink}\toprule[0.9pt]
 \rowcolor{cardbg}
-\rule{0pt}{10pt}\textbf{Batch} & \textbf{\isohead{NVFP4 Write 4o6k\\(warm / cold $\mu$s)}} & \textbf{\isohead{NVFP4 Write 4o6kv\\(warm / cold $\mu$s)}} & \textbf{\isohead{IsoCast Fused\\Append (w / c $\mu$s)}} & \textbf{\isohead{IsoCast Amortized\\(warm / cold $\mu$s)}} & \textbf{\isohead{Layer-Stag.\\1L Spike (ms)}} & \textbf{\isohead{32L Batched Closure:\\1-Req / All-$B$ (ms)}} \\[2pt]
+\rule{0pt}{10pt}\textbf{Batch} & \textbf{\isohead{NVFP4 Write 4o6k\\(warm / cold $\mu$s)}} & \textbf{\isohead{NVFP4 Write 4o6kv\\(warm / cold $\mu$s)}} & \textbf{\isohead{IsoCast Fused\\Append (warm / cold $\mu$s)}} & \textbf{\isohead{IsoCast Amortized\\(warm / cold $\mu$s)}} & \textbf{\isohead{Layer-Staggered\\1L Spike (ms)}} & \textbf{\isohead{32L Batched Closure:\\1-Req / All-$B$ (ms)}} \\[2pt]
 \arrayrulecolor{rulelight}\midrule[0.5pt]
-$B{=}1$ & 5.09 / 4.10 & 5.22 / 4.10 & 5.12 / 6.14 & 5.15 / 6.18 & 0.24 & 0.53 \\
+$B{=}1$ & 5.09 / 4.10 & 5.22 / 4.10 & 5.12 / 6.14 & 5.15 / 6.18 & 0.24 & 0.53 / 0.53 \\
 $B{=}8$ & 5.18 / 4.10 & 5.12 / 4.10 & 4.99 / 5.89 & 5.24 / 6.14 & 0.28 & 0.53 / 4.05 \\
 $B{=}16$ & 5.09 / 4.10 & 5.06 / 4.10 & 4.83 / 5.89 & 5.32 / 6.38 & 0.33 & 0.53 / 8.03 \\
 \arrayrulecolor{ink}\bottomrule[0.9pt]

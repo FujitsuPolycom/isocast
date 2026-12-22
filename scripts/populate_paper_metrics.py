@@ -242,7 +242,7 @@ def md_table_niah(s5: dict) -> str:
         "| Context | Task | Needles | BF16 Exact | FP8-TH | NVFP4 (4o6k) | MW-NVFP4 (4o6k)\\* | **IsoCast bal** | **IsoCast fast** |",
         "| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
-    task_lbl = {"niah_s": "NIAH-Single (1 needle)", "niah_mv": "NIAH-MultiValue (4 needles)"}
+    task_lbl = {"niah_s": "NIAH-S (1 needle)", "niah_mv": "NIAH-MV (4 needles)"}
     tot_h = {m: 0 for m in ("bf16", "fp8_th", "nvfp4_4o6k", "mw_nvfp4_4o6k", "ic_bal", "ic_fast")}
     tot_n = 0
     tot_trials = 0
@@ -395,7 +395,7 @@ def md_table_append_closure(s3: dict) -> str:
         sp_1l = e["ic_sb_1layer_stagger_spike_warm_cold_ms"][1]
         sp_st = e["ic_sb_staggered_spike_warm_cold_ms"][1]
         sp_si = e["ic_sb_simultaneous_spike_warm_cold_ms"][1]
-        batched_str = f"{sp_st:.2f}" if b_int == 1 else f"{sp_st:.2f} / {sp_si:.2f}"
+        batched_str = f"{sp_st:.2f} / {sp_si:.2f}"
         lines.append(
             f"| $B={b_int}$ | {w_4k:.2f} / {c_4k:.2f} | {w_4kv:.2f} / {c_4kv:.2f} | "
             f"{w_ap:.2f} / {c_ap:.2f} | {w_am:.2f} / {c_am:.2f} | {sp_1l:.2f} | {batched_str} |"
@@ -496,8 +496,8 @@ def md_table_ruler_extended(s7: dict) -> str:
         "| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     task_lbl = {
-        "vt": "Variable Tracking (5-var, 4-hop)",
-        "cwe": "Common Word Extraction (10 words)",
+        "vt": "Var. Tracking (5-var, 4-hop)",
+        "cwe": "Common Words (10 of 210)",
         "niah_mk": "Multi-Key NIAH (8 keys)",
     }
     tot_h = {m: 0 for m in ("bf16", "fp8_th", "nvfp4_4o6k", "mw_nvfp4_4o6k", "ic_bal", "ic_fast")}
@@ -678,8 +678,9 @@ def tex_table_tier_occupancy(s4: dict) -> str:
 
 def tex_table_per_layer(s4: dict, key: str = "part_a_per_layer_256k_bal") -> str:
     header = (
-        r"\textbf{Layer} & \textbf{Prune (\%)} & \textbf{Monopole (\%)} & \textbf{Tier-1 (\%)} & \textbf{Tier-2 (\%)} & "
-        r"\textbf{Far Read (B/tok)} & \textbf{Mean RL2} & \textbf{Max RL2}"
+        r"\textbf{Layer} & \textbf{\isohead{Prune\\(\%)}} & \textbf{\isohead{Monopole\\(\%)}} & "
+        r"\textbf{\isohead{Tier-1\\(\%)}} & \textbf{\isohead{Tier-2\\(\%)}} & "
+        r"\textbf{\isohead{Far Read\\(B/tok)}} & \textbf{\isohead{Mean\\RL2}} & \textbf{\isohead{Max\\RL2}}"
     )
     rows = []
     for r in s4[key]:
@@ -773,7 +774,7 @@ def tex_table_niah(s5: dict) -> str:
         r"\textbf{\isohead{NVFP4\\(4o6k)}} & \textbf{\isohead{MW-NVFP4\\(4o6k)$^*$}} & "
         r"\textbf{\isohead{IsoCast\\bal}} & \textbf{\isohead{IsoCast\\fast}}"
     )
-    task_lbl = {"niah_s": "NIAH-Single (1 needle)", "niah_mv": "NIAH-MultiValue (4 needles)"}
+    task_lbl = {"niah_s": "NIAH-S (1 needle)", "niah_mv": "NIAH-MV (4 needles)"}
     tot_h = {m: 0 for m in ("bf16", "fp8_th", "nvfp4_4o6k", "mw_nvfp4_4o6k", "ic_bal", "ic_fast")}
     tot_n = 0
     tot_trials = 0
@@ -834,7 +835,7 @@ def tex_table_paged_decode(s3: dict) -> str:
             f"{sp_s} & {v['fp4_full']:.1f} & {v['ic_full']:.1f} \\\\"
         )
     return _tex_wrap(
-        "lYYYYYYYYYYY",
+        "lcYYYYYYYYcc",
         header,
         rows,
         fontsize=r"\scriptsize",
@@ -961,9 +962,9 @@ def tex_table_append_closure(s3: dict) -> str:
     header = (
         r"\textbf{Batch} & \textbf{\isohead{NVFP4 Write 4o6k\\(warm / cold $\mu$s)}} & "
         r"\textbf{\isohead{NVFP4 Write 4o6kv\\(warm / cold $\mu$s)}} & "
-        r"\textbf{\isohead{IsoCast Fused\\Append (w / c $\mu$s)}} & "
+        r"\textbf{\isohead{IsoCast Fused\\Append (warm / cold $\mu$s)}} & "
         r"\textbf{\isohead{IsoCast Amortized\\(warm / cold $\mu$s)}} & "
-        r"\textbf{\isohead{Layer-Stag.\\1L Spike (ms)}} & "
+        r"\textbf{\isohead{Layer-Staggered\\1L Spike (ms)}} & "
         rf"\textbf{{\isohead{{{n_layers}L Batched Closure:\\1-Req / All-$B$ (ms)}}}}"
     )
     rows = []
@@ -976,7 +977,7 @@ def tex_table_append_closure(s3: dict) -> str:
         sp_1l = e["ic_sb_1layer_stagger_spike_warm_cold_ms"][1]
         sp_st = e["ic_sb_staggered_spike_warm_cold_ms"][1]
         sp_si = e["ic_sb_simultaneous_spike_warm_cold_ms"][1]
-        batched_str = f"{sp_st:.2f}" if b_int == 1 else f"{sp_st:.2f} / {sp_si:.2f}"
+        batched_str = f"{sp_st:.2f} / {sp_si:.2f}"
         rows.append(
             f"$B{{=}}{b_int}$ & {w_4k:.2f} / {c_4k:.2f} & {w_4kv:.2f} / {c_4kv:.2f} & "
             f"{w_ap:.2f} / {c_ap:.2f} & {w_am:.2f} / {c_am:.2f} & {sp_1l:.2f} & {batched_str} \\\\"
@@ -1061,7 +1062,7 @@ def tex_table_multi_model_summary(models: list[tuple[str, int, dict[str, Any]]])
             f"\\textbf{{\\textcolor{{accentwarmdark}}{{{spr_b:.2f}$\\times$}}}} / {spr_f:.2f}$\\times$ & "
             f"\\textbf{{{kv_comp:.2f}$\\times$}} \\\\"
         )
-    return _tex_wrap("LcYcYccc", header, rows, fontsize=r"\scriptsize", tabcolsep="2.5pt")
+    return _tex_wrap(r">{\hsize=0.86\hsize}Lc>{\hsize=1.34\hsize}Yc>{\hsize=0.80\hsize}Yccc", header, rows, fontsize=r"\scriptsize", tabcolsep="2.5pt")
 
 
 def tex_table_e2e_serving_tps(s6: dict) -> str:
@@ -1102,7 +1103,7 @@ def tex_table_e2e_serving_tps(s6: dict) -> str:
         header,
         rows,
         fontsize=r"\scriptsize",
-        tabcolsep="2.0pt",
+        tabcolsep="1.6pt",
         super_header=super_header,
         super_cmidrule=super_cmidrule,
     )
@@ -1115,8 +1116,8 @@ def tex_table_ruler_extended(s7: dict) -> str:
         r"\textbf{\isohead{IsoCast\\bal}} & \textbf{\isohead{IsoCast\\fast}}"
     )
     task_lbl = {
-        "vt": "Variable Tracking (5-var, 4-hop)",
-        "cwe": "Common Word Extraction (10 words)",
+        "vt": "Var. Tracking (5-var, 4-hop)",
+        "cwe": "Common Words (10 of 210)",
         "niah_mk": "Multi-Key NIAH (8 keys)",
     }
     tot_h = {m: 0 for m in ("bf16", "fp8_th", "nvfp4_4o6k", "mw_nvfp4_4o6k", "ic_bal", "ic_fast")}

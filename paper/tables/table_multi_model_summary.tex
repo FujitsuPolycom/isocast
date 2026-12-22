@@ -7,7 +7,7 @@
 \setlength{\belowrulesep}{0pt}
 \setlength{\extrarowheight}{2pt}
 \renewcommand{\arraystretch}{1.16}
-\begin{tabularx}{\textwidth}{LcYcYccc}
+\begin{tabularx}{\textwidth}{>{\hsize=0.86\hsize}Lc>{\hsize=1.34\hsize}Yc>{\hsize=0.80\hsize}Yccc}
 \arrayrulecolor{ink}\toprule[0.9pt]
 \rowcolor{cardbg}
 \rule{0pt}{10pt}\textbf{\isoheadl{Model\\(Arch, $H_{kv}$, $G$, Max $L$)}} & \textbf{\isohead{Far Read\\(B/tok)}} & \textbf{\isohead{KL ($\times 10^{-3}$):\\IC bal / FP8 /\\NVFP4 / MW-4k$^*$}} & \textbf{\isohead{Top-1\\(\%)}} & \textbf{\isohead{NIAH Recall\\(IC / NVFP4)}} & \textbf{\isohead{Max Speedup\\($B{=}16$, bal / fast)}} & \textbf{\isohead{Ragged $B{=}8$\\(bal / fast)}} & \textbf{\isohead{KV Comp.\\vs.\ BF16}} \\[2pt]
