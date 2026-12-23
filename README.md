@@ -2,7 +2,7 @@
 
 Training-free martingale posterior KV-cache compression and adaptive four-tier paged CUDA decode for long-context LLMs.
 
-- **Paper (PDF, Latest Release):** [Latest Release](../../releases/latest)
+- **Paper (PDF, Latest Release):** [Latest Release](../../releases/download/v1.0.0/isocast-v1.0.0.pdf)
 - **Paper (LaTeX):** [paper/main.tex](paper/main.tex)
 - **Kernel ABI & Bit-Packing Spec:** [KERNEL_ABI.md](KERNEL_ABI.md)
 
