@@ -160,6 +160,25 @@ def ld_shared_v2_u32(smem_addr: Int32, *, loc=None, ip=None) -> Tuple[Uint32, Ui
 
 
 @dsl_user_op
+def st_shared_v2_u32(smem_addr: Int32, v0: Uint32, v1: Uint32, *, loc=None, ip=None) -> None:
+    llvm.inline_asm(
+        T.i32(),
+        [
+            Int32(smem_addr).ir_value(loc=loc, ip=ip),
+            Uint32(v0).ir_value(loc=loc, ip=ip),
+            Uint32(v1).ir_value(loc=loc, ip=ip),
+        ],
+        "st.shared.v2.u32 [$1], {$2, $3}; mov.u32 $0, 0;",
+        "=r,r,r,r",
+        has_side_effects=True,
+        is_align_stack=False,
+        asm_dialect=llvm.AsmDialect.AD_ATT,
+        loc=loc,
+        ip=ip,
+    )
+
+
+@dsl_user_op
 def ld_shared_v4_f32(addr: Int32, *, loc=None, ip=None) -> Tuple[Float32, Float32, Float32, Float32]:
     res = llvm.inline_asm(
         llvm.StructType.get_literal([T.f32(), T.f32(), T.f32(), T.f32()]),
@@ -364,6 +383,22 @@ def st_global_u32(base_ptr: Int64, value: Uint32, *, loc=None, ip=None) -> None:
         None,
         [Int64(base_ptr).ir_value(loc=loc, ip=ip), Uint32(value).ir_value(loc=loc, ip=ip)],
         "st.global.u32 [$0], $1;",
+        "l,r",
+        has_side_effects=True,
+        is_align_stack=False,
+        asm_dialect=llvm.AsmDialect.AD_ATT,
+        loc=loc,
+        ip=ip,
+    )
+
+
+@dsl_user_op
+def st_global_cs_u32(base_ptr: Int64, value: Uint32, *, loc=None, ip=None) -> None:
+    """Streaming evict-first 32-bit global store (preserves L2 residency for ws_meta)."""
+    llvm.inline_asm(
+        None,
+        [Int64(base_ptr).ir_value(loc=loc, ip=ip), Uint32(value).ir_value(loc=loc, ip=ip)],
+        "st.global.cs.u32 [$0], $1;",
         "l,r",
         has_side_effects=True,
         is_align_stack=False,
@@ -2800,14 +2835,14 @@ class Pass1V3Kernel:
         sm_wm = alloc.allocate_tensor(Float32, cute.make_layout((32,)), byte_alignment=16)
         sm_wl = alloc.allocate_tensor(Float32, cute.make_layout((32,)), byte_alignment=16)
         sm_wu = alloc.allocate_tensor(Float32, cute.make_layout((32,)), byte_alignment=16)
-        sm_qu8 = alloc.allocate_tensor(Uint8, cute.make_layout((1024,)), byte_alignment=16)
 
         sm_q_addr = smem_ptr_to_u32(sm_q.iterator)
         sm_merge_addr = smem_ptr_to_u32(sm_merge.iterator)
-        sm_qu8_addr = smem_ptr_to_u32(sm_qu8.iterator)
 
         # Entry-block register allocations (guarantees LLVM entry-block SROA / 0 B local-memory spills)
-        B_q = cute.make_rmem_tensor((K_TILES * 4,), Uint32)
+        # For D=256, stage CTA-shared B_q in dead sm_merge to free 32 regs/thread and eliminate lmem spills.
+        if cutlass.const_expr(D != 256):
+            B_q = cute.make_rmem_tensor((K_TILES * 4,), Uint32)
         kb_v = cute.make_rmem_tensor((2 * PAIRS,), Float32)
         if cutlass.const_expr(D == 128):
             m_arr = cute.make_rmem_tensor((8,), Float32)
@@ -3295,17 +3330,31 @@ class Pass1V3Kernel:
         # 3. Strided 4-Cell Round-Robin Far Pass-1 Loop
         if (split_id < M_far) & (split_id * Int32(4) < C_b):
             q_gid_off = gid * Int32(D)
-            for kt in cutlass.range_constexpr(K_TILES):
-                kb0 = Int32(kt * 32) + Int32(4) * tg
-                kb1 = kb0 + Int32(16)
-                B_q[kt * 4 + 0] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb0 + Int32(0)]), Float32(sm_q[q_gid_off + kb0 + Int32(1)]))
-                B_q[kt * 4 + 1] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb0 + Int32(2)]), Float32(sm_q[q_gid_off + kb0 + Int32(3)]))
-                B_q[kt * 4 + 2] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb1 + Int32(0)]), Float32(sm_q[q_gid_off + kb1 + Int32(1)]))
-                B_q[kt * 4 + 3] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb1 + Int32(2)]), Float32(sm_q[q_gid_off + kb1 + Int32(3)]))
+            if cutlass.const_expr(D == 256):
+                if warp_id == Int32(0):
+                    for kt in cutlass.range_constexpr(K_TILES):
+                        kb0 = Int32(kt * 32) + Int32(4) * tg
+                        kb1 = kb0 + Int32(16)
+                        bq0 = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb0 + Int32(0)]), Float32(sm_q[q_gid_off + kb0 + Int32(1)]))
+                        bq1 = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb0 + Int32(2)]), Float32(sm_q[q_gid_off + kb0 + Int32(3)]))
+                        bq2 = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb1 + Int32(0)]), Float32(sm_q[q_gid_off + kb1 + Int32(1)]))
+                        bq3 = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb1 + Int32(2)]), Float32(sm_q[q_gid_off + kb1 + Int32(3)]))
+                        st_shared_v2_u32(sm_merge_addr + (Int32((kt * 2 + 0) * 32) + lane) * Int32(8), bq0, bq1)
+                        st_shared_v2_u32(sm_merge_addr + (Int32((kt * 2 + 1) * 32) + lane) * Int32(8), bq2, bq3)
+                cute.arch.sync_threads()
+            else:
+                for kt in cutlass.range_constexpr(K_TILES):
+                    kb0 = Int32(kt * 32) + Int32(4) * tg
+                    kb1 = kb0 + Int32(16)
+                    B_q[kt * 4 + 0] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb0 + Int32(0)]), Float32(sm_q[q_gid_off + kb0 + Int32(1)]))
+                    B_q[kt * 4 + 1] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb0 + Int32(2)]), Float32(sm_q[q_gid_off + kb0 + Int32(3)]))
+                    B_q[kt * 4 + 2] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb1 + Int32(0)]), Float32(sm_q[q_gid_off + kb1 + Int32(1)]))
+                    B_q[kt * 4 + 3] = pack_f32x2_to_half2(Float32(sm_q[q_gid_off + kb1 + Int32(2)]), Float32(sm_q[q_gid_off + kb1 + Int32(3)]))
 
-            my_qu8_off = warp_id * Int32(256)
-            my_qu8_sm_addr = sm_qu8_addr + my_qu8_off
             cache_kmsb = (BH.to(Int64) * C.to(Int64) * Int64(8 * D)) <= Int64(72 << 20)
+            qu8_w_off = (((gid & Int32(3)) << Int32(1)) | (gid >> Int32(2))).to(Int64) * Int64(4)
+            qu8_lo1 = (gid & Int32(1)) != Int32(0)
+            qu8_hi1 = (gid & Int32(2)) != Int32(0)
 
             base = split_id * Int32(4)
             while base < C_b:
@@ -3392,21 +3441,27 @@ class Pass1V3Kernel:
                             a3 = byte_perm(Uint32(K_MSB_FP8_LUT), Uint32(0), ((w >> Uint32(18)) & Uint32(0x3333)).to(Int32))
                             a0_lo, a0_hi = fp8x4_e4m3_to_half2x2(a0)
                             a1_lo, a1_hi = fp8x4_e4m3_to_half2x2(a1)
+                            if cutlass.const_expr(D == 256):
+                                bq0, bq1 = ld_shared_v2_u32(sm_merge_addr + (Int32((kt * 2 + 0) * 32) + lane) * Int32(8))
+                                bq2, bq3 = ld_shared_v2_u32(sm_merge_addr + (Int32((kt * 2 + 1) * 32) + lane) * Int32(8))
+                            else:
+                                bq0, bq1 = B_q[kt * 4 + 0], B_q[kt * 4 + 1]
+                                bq2, bq3 = B_q[kt * 4 + 2], B_q[kt * 4 + 3]
                             d0, d1, d2, d3 = f16_mma_m16n8k16_f32(
-                                d0, d1, d2, d3, a0_lo, a1_lo, a0_hi, a1_hi, B_q[kt * 4 + 0], B_q[kt * 4 + 1]
+                                d0, d1, d2, d3, a0_lo, a1_lo, a0_hi, a1_hi, bq0, bq1
                             )
                             a2_lo, a2_hi = fp8x4_e4m3_to_half2x2(a2)
                             a3_lo, a3_hi = fp8x4_e4m3_to_half2x2(a3)
                             d0, d1, d2, d3 = f16_mma_m16n8k16_f32(
-                                d0, d1, d2, d3, a2_lo, a3_lo, a2_hi, a3_hi, B_q[kt * 4 + 2], B_q[kt * 4 + 3]
+                                d0, d1, d2, d3, a2_lo, a3_lo, a2_hi, a3_hi, bq2, bq3
                             )
 
                         tok0 = Int32(mt * 16) + gid
                         tok1 = tok0 + Int32(8)
-                        sk0 = f16_bits_to_f32(ld_global_u16_zext(s_K_addr + tok0.to(Int64) * Int64(2)))
-                        sk1 = f16_bits_to_f32(ld_global_u16_zext(s_K_addr + tok1.to(Int64) * Int64(2)))
-                        ke0 = f16_bits_to_f32(ld_global_u16_zext(k_err_addr + tok0.to(Int64) * Int64(2)))
-                        ke1 = f16_bits_to_f32(ld_global_u16_zext(k_err_addr + tok1.to(Int64) * Int64(2)))
+                        sk0 = f16_bits_to_f32(ld_global_cs_u16_zext(s_K_addr + tok0.to(Int64) * Int64(2)))
+                        sk1 = f16_bits_to_f32(ld_global_cs_u16_zext(s_K_addr + tok1.to(Int64) * Int64(2)))
+                        ke0 = f16_bits_to_f32(ld_global_cs_u16_zext(k_err_addr + tok0.to(Int64) * Int64(2)))
+                        ke1 = f16_bits_to_f32(ld_global_cs_u16_zext(k_err_addr + tok1.to(Int64) * Int64(2)))
 
                         s00 = sc_g0 + d0 * sk0
                         s01 = sc_g1 + d1 * sk0
@@ -3461,30 +3516,48 @@ class Pass1V3Kernel:
                     d2_0 = fmax_f32(Float32(32.0) * sq0 * (inv_s0 * inv_s0) - Float32(1.0), Float32(0.0))
                     d2_1 = fmax_f32(Float32(32.0) * sq1 * (inv_s1 * inv_s1) - Float32(1.0), Float32(0.0))
 
-                    if g0 < G:
-                        sm_qu8[my_qu8_off + g0 * Int32(32) + gid + Int32(0)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e00, Float32(255.0))).to(Uint8)
-                        sm_qu8[my_qu8_off + g0 * Int32(32) + gid + Int32(8)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e01, Float32(255.0))).to(Uint8)
-                        sm_qu8[my_qu8_off + g0 * Int32(32) + gid + Int32(16)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e02, Float32(255.0))).to(Uint8)
-                        sm_qu8[my_qu8_off + g0 * Int32(32) + gid + Int32(24)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e03, Float32(255.0))).to(Uint8)
-                    if g1 < G:
-                        sm_qu8[my_qu8_off + g1 * Int32(32) + gid + Int32(0)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e10, Float32(255.0))).to(Uint8)
-                        sm_qu8[my_qu8_off + g1 * Int32(32) + gid + Int32(8)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e11, Float32(255.0))).to(Uint8)
-                        sm_qu8[my_qu8_off + g1 * Int32(32) + gid + Int32(16)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e12, Float32(255.0))).to(Uint8)
-                        sm_qu8[my_qu8_off + g1 * Int32(32) + gid + Int32(24)] = f32_to_u32_rn(fmin_f32(Float32(255.0) * e13, Float32(255.0))).to(Uint8)
-                    cute.arch.sync_warp()
-
+                    # Zero-SMEM, zero-bank-conflict 2-step warp-shuffle prmt.b32 transpose for ws_q_u8!
+                    p0 = (
+                        f32_to_u32_rn(fmin_f32(Float32(255.0) * e00, Float32(255.0)))
+                        | (f32_to_u32_rn(fmin_f32(Float32(255.0) * e01, Float32(255.0))) << Uint32(8))
+                        | (f32_to_u32_rn(fmin_f32(Float32(255.0) * e02, Float32(255.0))) << Uint32(16))
+                        | (f32_to_u32_rn(fmin_f32(Float32(255.0) * e03, Float32(255.0))) << Uint32(24))
+                    )
+                    q0_s = cute.arch.shuffle_sync_bfly(p0.to(Int32), offset=4).to(Uint32)
+                    r0_s = byte_perm(
+                        q0_s if qu8_lo1 else p0,
+                        p0 if qu8_lo1 else q0_s,
+                        Int32(0x7351) if qu8_lo1 else Int32(0x6240),
+                    )
+                    s0_s = cute.arch.shuffle_sync_bfly(r0_s.to(Int32), offset=8).to(Uint32)
+                    w0_u = byte_perm(
+                        s0_s if qu8_hi1 else r0_s,
+                        r0_s if qu8_hi1 else s0_s,
+                        Int32(0x7632) if qu8_hi1 else Int32(0x5410),
+                    )
+                    p1 = (
+                        f32_to_u32_rn(fmin_f32(Float32(255.0) * e10, Float32(255.0)))
+                        | (f32_to_u32_rn(fmin_f32(Float32(255.0) * e11, Float32(255.0))) << Uint32(8))
+                        | (f32_to_u32_rn(fmin_f32(Float32(255.0) * e12, Float32(255.0))) << Uint32(16))
+                        | (f32_to_u32_rn(fmin_f32(Float32(255.0) * e13, Float32(255.0))) << Uint32(24))
+                    )
+                    q1_s = cute.arch.shuffle_sync_bfly(p1.to(Int32), offset=4).to(Uint32)
+                    r1_s = byte_perm(
+                        q1_s if qu8_lo1 else p1,
+                        p1 if qu8_lo1 else q1_s,
+                        Int32(0x7351) if qu8_lo1 else Int32(0x6240),
+                    )
+                    s1_s = cute.arch.shuffle_sync_bfly(r1_s.to(Int32), offset=8).to(Uint32)
+                    w1_u = byte_perm(
+                        s1_s if qu8_hi1 else r1_s,
+                        r1_s if qu8_hi1 else s1_s,
+                        Int32(0x7632) if qu8_hi1 else Int32(0x5410),
+                    )
                     qu8_dst_addr = ws_q_u8.toint() + cf * G.to(Int64) * Int64(32)
-                    if lane < G * Int32(8):
-                        st_global_u32(
-                            qu8_dst_addr + lane.to(Int64) * Int64(4),
-                            ld_shared_u32(my_qu8_sm_addr + lane * Int32(4)),
-                        )
-                    if (G > Int32(4)) & ((Int32(32) + lane) < G * Int32(8)):
-                        l32 = Int32(32) + lane
-                        st_global_u32(
-                            qu8_dst_addr + l32.to(Int64) * Int64(4),
-                            ld_shared_u32(my_qu8_sm_addr + l32 * Int32(4)),
-                        )
+                    if g0 < G:
+                        st_global_cs_u32(qu8_dst_addr + g0.to(Int64) * Int64(32) + qu8_w_off, w0_u)
+                    if g1 < G:
+                        st_global_cs_u32(qu8_dst_addr + g1.to(Int64) * Int64(32) + qu8_w_off, w1_u)
 
                     if gid == Int32(0):
                         if g0 < G:
@@ -3695,6 +3768,7 @@ class Pass2V3Kernel:
         M2_far: Int32,
         ex_start_p2: Int32,
         K_loc: Int32,
+        p2_step: Int32,
         eps: Float32,
         kappa_t2: Float32,
         alpha_mo: Float32,
@@ -3703,7 +3777,7 @@ class Pass2V3Kernel:
         stream: cuda.CUstream,
     ):
         self.kernel(
-            ptrs, H_kv, G, C, max_pages, M2_far, ex_start_p2, K_loc,
+            ptrs, H_kv, G, C, max_pages, M2_far, ex_start_p2, K_loc, p2_step,
             eps, kappa_t2, alpha_mo, eps_mo_mult, record_tiers,
         ).launch(
             grid=(BH, M2, 1),
@@ -3723,6 +3797,7 @@ class Pass2V3Kernel:
         M2_far: Int32,
         ex_start_p2: Int32,
         K_loc: Int32,
+        p2_step: Int32,
         eps: Float32,
         kappa_t2: Float32,
         alpha_mo: Float32,
@@ -3745,9 +3820,18 @@ class Pass2V3Kernel:
 
         alloc = cutlass.memory.SmemAllocator()
         sm_vb = alloc.allocate_tensor(Float32, cute.make_layout((4 * D,)), byte_alignment=16)
+        sm_vb_addr = smem_ptr_to_u32(sm_vb.iterator)
         sm_p2 = alloc.allocate_tensor(Uint32, cute.make_layout((4 * 128,)), byte_alignment=16)
         sm_p2_addr = smem_ptr_to_u32(sm_p2.iterator)
-        vb_u = cute.make_rmem_tensor((CH,), Float32)
+        sm_hs = alloc.allocate_tensor(Float32, cute.make_layout((8 * 4,)), byte_alignment=16)
+        sm_hs_addr = smem_ptr_to_u32(sm_hs.iterator)
+        sm_om = alloc.allocate_tensor(Float32, cute.make_layout((8,)), byte_alignment=16)
+        sm_cs = alloc.allocate_tensor(Uint32, cute.make_layout((16 * 2,)), byte_alignment=16)
+        sm_cs_addr = smem_ptr_to_u32(sm_cs.iterator)
+        sm_meta = alloc.allocate_tensor(Float32, cute.make_layout((16 * 8 * 4,)), byte_alignment=16)
+        sm_meta_addr = smem_ptr_to_u32(sm_meta.iterator)
+        sm_hdr_f = alloc.allocate_tensor(Float32, cute.make_layout((4,)), byte_alignment=16)
+        sm_hdr_i = alloc.allocate_tensor(Int32, cute.make_layout((4,)), byte_alignment=16)
 
         bh = Int32(cute.arch.block_idx()[0])
         b_req = bh // H_kv
@@ -3786,381 +3870,436 @@ class Pass2V3Kernel:
                                 ld_global_f32(oex_addr + d_i.to(Int64) * Int64(4)) * fac,
                             )
 
-        # 2. ONE cell per warp (all outer guards warp-uniform, zero early returns!)
-        if cutlass.const_expr(self.paged):
-            C_b = ld_global_u32(num_cells_per_req.toint() + b_req.to(Int64) * Int64(4)).to(Int32)
-        else:
-            C_b = C
-        c = split_id * Int32(4) + warp_id
-        if (split_id < M2_far) & (c < C_b):
-            cf = bh.to(Int64) * C.to(Int64) + c.to(Int64)
+        # 2. Adaptive 1- or 4-cell/warp page-tiled Far Pass-2 (1 CTA = 4..16 cells in ONE page)
+        if split_id < M2_far:
             if cutlass.const_expr(self.paged):
-                pp = ld_global_u32(
-                    page_table.toint() + (b_req.to(Int64) * max_pages.to(Int64) + (c >> Int32(4)).to(Int64)) * Int64(4)
-                ).to(Int32)
-                phys_cf = (pp.to(Int64) * H_kv.to(Int64) + h_kv.to(Int64)) * Int64(16) + (c & Int32(15)).to(Int64)
+                C_b = ld_global_u32(num_cells_per_req.toint() + b_req.to(Int64) * Int64(4)).to(Int32)
             else:
-                phys_cf = cf
-            stripe = c & Int32(S_ACC - 1)
-
-            inv_C = div_rn_f32(Float32(1.0), C_b.to(Float32))
-            inv_G = div_rn_f32(Float32(1.0), G.to(Float32))
-            eps_prn = Float32(0.25) * eps
-            eps_prn_C = eps_prn * inv_C
-            eps_mo = eps_mo_mult * eps
-
-            hs_x, hs_y, hs_z, hs_w = Float32(0.0), Float32(1.0), Float32(0.0), Float32(0.0)
-            if lane < G:
-                hs_x, hs_y, hs_z, hs_w = ld_global_v4_f32(
-                    ws_head_stats.toint() + (bh.to(Int64) * Int64(8) + lane.to(Int64)) * Int64(16)
-                )
-            m_ref_lane = hs_z
-
-            ell_lane = Float32(0.0)
-            ell_g0 = Float32(0.0)
-            ell_g1 = Float32(0.0)
-            tier = Int32(3)
-
-            if eps > Float32(0.0):
-                cs_x = Uint32(0)
-                cs_y = Uint32(0)
-                if lane == Int32(0):
-                    cs_x, cs_y = ld_global_v2_u32(cell_stats.toint() + phys_cf * Int64(8))
-                cs_x = cute.arch.shuffle_sync(cs_x.to(Int32), Int32(0)).to(Uint32)
-                cs_y = cute.arch.shuffle_sync(cs_y.to(Int32), Int32(0)).to(Uint32)
-                nu_max, nu1 = unpack_half2_to_f32x2(cs_x)
-                rho1, _ = unpack_half2_to_f32x2(cs_y)
-
-                om_p2, om_p, om_m2 = Float32(0.0), Float32(0.0), Float32(0.0)
-                om_pt, t2_g = Float32(0.0), Float32(0.0)
-                if lane < G:
-                    m_x, m_y, m_z, _ = ld_global_nc_v4_f32_safe(
-                        ws_meta.toint() + (cf * G.to(Int64) + lane.to(Int64)) * Int64(16)
+                C_b = C
+            p2_cta_cells = p2_step << Int32(2)
+            page_c0 = split_id * p2_cta_cells
+            if page_c0 < C_b:
+                # CTA-shared prologue: 128-thread coalesced ws_meta + 1x page_table/head_stats/head_om/cell_stats
+                n_valid = C_b - page_c0
+                if n_valid > p2_cta_cells:
+                    n_valid = p2_cta_cells
+                if tid < n_valid * G:
+                    meta_base = (bh.to(Int64) * C.to(Int64) + page_c0.to(Int64)) * G.to(Int64)
+                    mx, my, mz, mw = ld_global_nc_v4_f32_safe(
+                        ws_meta.toint() + (meta_base + tid.to(Int64)) * Int64(16)
                     )
-                    ell_lane = m_x
-                    ug = m_y
-                    d2 = m_z
-                    me = hs_x
-                    le = hs_y
-                    qn = hs_w
-                    om = ld_global_f32(ws_head_om.toint() + (bh.to(Int64) * Int64(8) + lane.to(Int64)) * Int64(4))
-
-                    a_v = ell_lane - me
-                    b_v = ug - me
-                    p_hat = div_rn_f32(exp_fast_f32(fmax_f32(a_v, Float32(-80.0))), le + Float32(1e-12))
-
-                    m_loc = fmax_f32(b_v, Float32(0.0))
-                    ea = exp_fast_f32(fmax_f32(a_v - m_loc, Float32(-80.0)))
-                    eb = exp_fast_f32(fmax_f32(b_v - m_loc, Float32(-80.0)))
-                    el_s = le * exp_fast_f32(fmax_f32(-m_loc, Float32(-80.0)))
-                    p_tight = div_rn_f32(ea + eb, el_s + eb + Float32(1e-12))
-
-                    sig1 = qn * rho1
-                    gamma = fmin_f32(sqrt_rn_f32(fmax_f32(d2 + sig1 * sig1, Float32(0.0))), Float32(1.0))
-                    om_p = om * p_hat
-                    om_p2 = om_p * om_p
-                    om_m = om_p * gamma
-                    om_m2 = om_m * om_m
-                    om_pt = om * p_tight
-                    t2_g = om_pt * sig1 * (nu1 + Float32(2.0) * (Float32(1.0) - p_hat) * nu_max)
-
-                ell_g0 = cute.arch.shuffle_sync(ell_lane, g0)
-                ell_g1 = cute.arch.shuffle_sync(ell_lane, g1)
-
-                p2_sum, pt_sum, m2_sum = om_p2, om_p, om_m2
-                max_om_pt, t2_max = om_pt, t2_g
-                for sh in cutlass.range_constexpr(3):
-                    mask = 1 << sh
-                    p2_sum = p2_sum + cute.arch.shuffle_sync_bfly(p2_sum, offset=mask)
-                    pt_sum = pt_sum + cute.arch.shuffle_sync_bfly(pt_sum, offset=mask)
-                    m2_sum = m2_sum + cute.arch.shuffle_sync_bfly(m2_sum, offset=mask)
-                    max_om_pt = fmax_f32(max_om_pt, cute.arch.shuffle_sync_bfly(max_om_pt, offset=mask))
-                    t2_max = fmax_f32(t2_max, cute.arch.shuffle_sync_bfly(t2_max, offset=mask))
-
-                tier0 = Int32(2)
-                if lane == Int32(0):
-                    p_gqa = sqrt_rn_f32(p2_sum * inv_G)
-                    p_tilde = pt_sum * inv_G
-                    m_gqa = sqrt_rn_f32(m2_sum * inv_G)
-                    if ((p_gqa * nu_max) <= eps_prn_C) & ((max_om_pt * nu_max) <= eps_prn):
-                        tier0 = Int32(0)
-                    else:
-                        if (kappa_t2 * t2_max) > eps:
-                            tier0 = Int32(3)
+                    st_shared_v4_f32(sm_meta_addr + tid * Int32(16), mx, my, mz, mw)
+                pp_u = Int32(0)
+                if tid < Int32(16):
+                    if cutlass.const_expr(self.paged):
+                        pp_u = ld_global_u32(
+                            page_table.toint() + (b_req.to(Int64) * max_pages.to(Int64) + (page_c0 >> Int32(4)).to(Int64)) * Int64(4)
+                        ).to(Int32)
+                    if tid == Int32(0):
+                        inv_C_0 = div_rn_f32(Float32(1.0), C_b.to(Float32))
+                        inv_G_0 = div_rn_f32(Float32(1.0), G.to(Float32))
+                        sm_hdr_f[Int32(0)] = inv_C_0
+                        sm_hdr_f[Int32(1)] = inv_G_0
+                        sm_hdr_f[Int32(2)] = Float32(0.25) * eps * inv_C_0
+                        sm_hdr_f[Int32(3)] = eps_mo_mult * eps
+                        sm_hdr_i[Int32(0)] = pp_u
+                    if tid < G:
+                        hx, hy, hz, hw = ld_global_v4_f32(
+                            ws_head_stats.toint() + (bh.to(Int64) * Int64(8) + tid.to(Int64)) * Int64(16)
+                        )
+                        st_shared_v4_f32(sm_hs_addr + tid * Int32(16), hx, hy, hz, hw)
+                        sm_om[tid] = ld_global_f32(
+                            ws_head_om.toint() + (bh.to(Int64) * Int64(8) + tid.to(Int64)) * Int64(4)
+                        )
+                    if (eps > Float32(0.0)) & (tid < p2_cta_cells) & ((page_c0 + tid) < C_b):
+                        if cutlass.const_expr(self.paged):
+                            phys_p0 = (pp_u.to(Int64) * H_kv.to(Int64) + h_kv.to(Int64)) * Int64(16) + (page_c0 & Int32(15)).to(Int64)
                         else:
-                            if (m_gqa * nu1) <= (eps_mo * (alpha_mo * p_tilde + (Float32(1.0) - alpha_mo) * inv_C)):
-                                tier0 = Int32(1)
-                            else:
-                                tier0 = Int32(2)
-                tier = cute.arch.shuffle_sync(tier0, Int32(0))
+                            phys_p0 = bh.to(Int64) * C.to(Int64) + page_c0.to(Int64)
+                        csx, csy = ld_global_cs_v2_u32(cell_stats.toint() + (phys_p0 + tid.to(Int64)) * Int64(8))
+                        st_shared_v2_u32(sm_cs_addr + tid * Int32(8), csx, csy)
+                cute.arch.sync_threads()
 
-            if (record_tiers != Int32(0)) & (lane == Int32(0)):
-                _ = atomic_add_global_u64(ws_tier_cnt.toint() + tier.to(Int64) * Int64(8), Int64(1))
-
-            if tier == Int32(1):
-                # ---- TIER 1: Monopole -> unit-stride coalesced REDG v_bar reduction ----
-                w_lane = exp_fast_f32(fmin_f32(ell_lane - m_ref_lane, Float32(75.0))) if (lane < G) else Float32(0.0)
-                if lane < G:
-                    l_idx = (bh.to(Int64) * Int64(S_ACC) + stripe.to(Int64)) * G.to(Int64) + lane.to(Int64)
-                    red_add_global_f32(ws_l_acc.toint() + l_idx * Int64(4), w_lane)
-                vb16_addr = plane_mo.toint() + phys_cf * Int64(D * 2)
-                for k_i in cutlass.range_constexpr(CH):
-                    vb_u[k_i] = bf16_bits_to_f32(ld_global_cs_u16_zext(vb16_addr + (Int32(k_i * 32) + lane).to(Int64) * Int64(2)))
-                g_it = Int32(0)
-                while g_it < G:
-                    wg = cute.arch.shuffle_sync(w_lane, g_it)
-                    o_idx = (bh.to(Int64) * Int64(S_ACC) + stripe.to(Int64)) * G.to(Int64) + g_it.to(Int64)
-                    odst_addr = ws_o_acc.toint() + o_idx * Int64(D * 4)
-                    for k_i in cutlass.range_constexpr(CH):
-                        red_add_global_f32(odst_addr + (Int32(k_i * 32) + lane).to(Int64) * Int64(4), wg * vb_u[k_i])
-                    g_it = g_it + Int32(1)
-            else:
-                if tier >= Int32(2):
-                    # ---- UNIFIED TIER-1 (tier==2) & TIER-2 (tier==3) -> Exact FP16 K-Permuted V^T @ P^T ----
-                    vb32_addr = plane_mo.toint() + phys_cf * Int64(D * 2)
-                    my_vb_off = warp_id * Int32(D)
-                    pv_addr = plane_v.toint() + phys_cf * Int64(D_TILES * 2 * 32 * 4)
-
-                    wv0_a, wv1_a = Uint32(0), Uint32(0)
-                    wv0_b, wv1_b = Uint32(0), Uint32(0)
-                    B_p00, B_p01, B_p10, B_p11 = Uint32(0), Uint32(0), Uint32(0), Uint32(0)
-
-                    if tier == Int32(2):
-                        wv0_a = ld_global_cs_u32(pv_addr + lane.to(Int64) * Int64(4))
-                        wv1_a = ld_global_cs_u32(pv_addr + (Int32(32) + lane).to(Int64) * Int64(4))
-                        if cutlass.const_expr(D_TILES > 1):
-                            wv0_b = ld_global_cs_u32(pv_addr + (Int32(64) + lane).to(Int64) * Int64(4))
-                            wv1_b = ld_global_cs_u32(pv_addr + (Int32(96) + lane).to(Int64) * Int64(4))
-
-                        if cutlass.const_expr(D == 128):
-                            u2x, u2y = ld_global_cs_v2_u32(vb32_addr + lane.to(Int64) * Int64(8))
-                            f0, f1 = bfloat2_to_float2(u2x)
-                            f2, f3 = bfloat2_to_float2(u2y)
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(0)] = f0
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(1)] = f1
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(2)] = f2
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(3)] = f3
+                k_it = Int32(0)
+                while k_it < p2_step:
+                    c_in_cta = (k_it << Int32(2)) + warp_id
+                    c = page_c0 + c_in_cta
+                    if c < C_b:
+                        cf = bh.to(Int64) * C.to(Int64) + c.to(Int64)
+                        if cutlass.const_expr(self.paged):
+                            pp = Int32(sm_hdr_i[Int32(0)])
+                            phys_cf = (pp.to(Int64) * H_kv.to(Int64) + h_kv.to(Int64)) * Int64(16) + (c & Int32(15)).to(Int64)
                         else:
-                            for p in cutlass.range_constexpr(PAIRS):
-                                fa, fb = bfloat2_to_float2(
-                                    ld_global_cs_u32(vb32_addr + (Int32(p * 32) + lane).to(Int64) * Int64(4))
-                                )
-                                sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(0)] = fa
-                                sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(1)] = fb
+                            phys_cf = cf
+                        stripe = c & Int32(S_ACC - 1)
 
-                        q0, q1, q2, q3 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
-                        q4, q5, q6, q7 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
-                        if gid < G:
-                            qu32_addr = ws_q_u8.toint() + (cf * G.to(Int64) + gid.to(Int64)) * Int64(32)
-                            qa = ld_global_u32(qu32_addr + tg.to(Int64) * Int64(4))
-                            qb = ld_global_u32(qu32_addr + (Int32(4) + tg).to(Int64) * Int64(4))
-                            q0 = (qa & Uint32(0xFF)).to(Float32)
-                            q1 = ((qa >> Uint32(8)) & Uint32(0xFF)).to(Float32)
-                            q2 = ((qa >> Uint32(16)) & Uint32(0xFF)).to(Float32)
-                            q3 = ((qa >> Uint32(24)) & Uint32(0xFF)).to(Float32)
-                            q4 = (qb & Uint32(0xFF)).to(Float32)
-                            q5 = ((qb >> Uint32(8)) & Uint32(0xFF)).to(Float32)
-                            q6 = ((qb >> Uint32(16)) & Uint32(0xFF)).to(Float32)
-                            q7 = ((qb >> Uint32(24)) & Uint32(0xFF)).to(Float32)
-                        qs = q0 + q1 + q2 + q3 + q4 + q5 + q6 + q7
-                        qs = qs + cute.arch.shuffle_sync_bfly(qs, offset=1)
-                        qs = qs + cute.arch.shuffle_sync_bfly(qs, offset=2)
-                        if gid < G:
-                            inv_qs = div_rn_f32(Float32(1.0), fmax_f32(qs, Float32(1.0)))
-                            sv64_addr = s_V.toint() + phys_cf * Int64(64)
-                            sva_x, sva_y = ld_global_v2_u32(sv64_addr + tg.to(Int64) * Int64(8))
-                            svb_x, svb_y = ld_global_v2_u32(sv64_addr + (Int32(4) + tg).to(Int64) * Int64(8))
-                            s0, s1 = unpack_half2_to_f32x2(sva_x)
-                            s2, s3 = unpack_half2_to_f32x2(sva_y)
-                            s4, s5 = unpack_half2_to_f32x2(svb_x)
-                            s6, s7 = unpack_half2_to_f32x2(svb_y)
-                            B_p00 = pack_f32x2_to_half2(q0 * inv_qs * s0, q1 * inv_qs * s1)
-                            B_p01 = pack_f32x2_to_half2(q2 * inv_qs * s2, q3 * inv_qs * s3)
-                            B_p10 = pack_f32x2_to_half2(q4 * inv_qs * s4, q5 * inv_qs * s5)
-                            B_p11 = pack_f32x2_to_half2(q6 * inv_qs * s6, q7 * inv_qs * s7)
-                        cute.arch.sync_warp()
-                    else:
-                        # Tier-2: Reuse L1-hot <q_g, k_bar_c> from ws_meta.w + 2-tile-ahead k_msb/k_lsb
-                        sc_lane = Float32(0.0)
+                        inv_C = Float32(sm_hdr_f[Int32(0)])
+                        inv_G = Float32(sm_hdr_f[Int32(1)])
+                        eps_prn = Float32(0.25) * eps
+                        eps_prn_C = Float32(sm_hdr_f[Int32(2)])
+                        eps_mo = Float32(sm_hdr_f[Int32(3)])
+
+                        hs_x, hs_y, hs_z, hs_w = Float32(0.0), Float32(1.0), Float32(0.0), Float32(0.0)
                         if lane < G:
-                            sc_lane = ld_global_nc_f32_safe(
-                                ws_meta.toint() + (cf * G.to(Int64) + lane.to(Int64)) * Int64(16) + Int64(12)
-                            )
-                        sc_g0 = cute.arch.shuffle_sync(sc_lane, g0)
-                        sc_g1 = cute.arch.shuffle_sync(sc_lane, g1)
+                            hs_x, hs_y, hs_z, hs_w = ld_shared_v4_f32(sm_hs_addr + lane * Int32(16))
+                        m_ref_lane = hs_z
 
-                        my_p2_addr = sm_p2_addr + warp_id * Int32(512)
-                        p1_addr = plane_p1.toint() + phys_cf * Int64(P1_STRIDE)
-                        k_msb_addr = p1_addr + Int64(2 * D)
-                        s_K_addr = p1_addr + Int64(10 * D)
-                        k_lsb_addr = plane_k_lsb.toint() + phys_cf * Int64(2 * K_TILES * 32 * 4)
-                        q_gid_addr = ws_q_g.toint() + (bh.to(Int64) * Int64(8 * D) + gid.to(Int64) * Int64(D)) * Int64(2)
+                        ell_lane = Float32(0.0)
+                        ell_g0 = Float32(0.0)
+                        ell_g1 = Float32(0.0)
+                        tier = Int32(3)
 
-                        wm_p0 = ld_global_cs_u32(k_msb_addr + lane.to(Int64) * Int64(4))
-                        wl_p0 = ld_global_cs_u32(k_lsb_addr + lane.to(Int64) * Int64(4))
-                        wm_p1 = ld_global_cs_u32(k_msb_addr + (Int32(32) + lane).to(Int64) * Int64(4))
-                        wl_p1 = ld_global_cs_u32(k_lsb_addr + (Int32(32) + lane).to(Int64) * Int64(4))
+                        if eps > Float32(0.0):
+                            cs_x, cs_y = ld_shared_v2_u32(sm_cs_addr + c_in_cta * Int32(8))
+                            nu_max, nu1 = unpack_half2_to_f32x2(cs_x)
+                            rho1, _ = unpack_half2_to_f32x2(cs_y)
 
-                        # Stage v_bar_c concurrently while first 2 k_msb/k_lsb tiles are in flight
-                        if cutlass.const_expr(D == 128):
-                            u2x, u2y = ld_global_cs_v2_u32(vb32_addr + lane.to(Int64) * Int64(8))
-                            f0, f1 = bfloat2_to_float2(u2x)
-                            f2, f3 = bfloat2_to_float2(u2y)
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(0)] = f0
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(1)] = f1
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(2)] = f2
-                            sm_vb[my_vb_off + Int32(4) * lane + Int32(3)] = f3
-                        else:
-                            for p in cutlass.range_constexpr(PAIRS):
-                                fa, fb = bfloat2_to_float2(
-                                    ld_global_cs_u32(vb32_addr + (Int32(p * 32) + lane).to(Int64) * Int64(4))
+                            om_p2, om_p, om_m2 = Float32(0.0), Float32(0.0), Float32(0.0)
+                            om_pt, t2_g = Float32(0.0), Float32(0.0)
+                            if lane < G:
+                                m_x, m_y, m_z, _ = ld_shared_v4_f32(
+                                    sm_meta_addr + (c_in_cta * G + lane) * Int32(16)
                                 )
-                                sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(0)] = fa
-                                sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(1)] = fb
+                                ell_lane = m_x
+                                ug = m_y
+                                d2 = m_z
+                                me = hs_x
+                                le = hs_y
+                                qn = hs_w
+                                om = Float32(sm_om[lane])
 
-                        s2_00, s2_01, s2_02, s2_03 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
-                        s2_10, s2_11, s2_12, s2_13 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
-                        for mt in cutlass.range_constexpr(2):
-                            d0, d1, d2, d3 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
-                            for kt in cutlass.range_constexpr(K_TILES):
-                                wm = wm_p0
-                                wl = wl_p0
-                                wm_p0 = wm_p1
-                                wl_p0 = wl_p1
-                                next2 = mt * K_TILES + kt + 2
-                                if cutlass.const_expr(next2 < 2 * K_TILES):
-                                    n_off_b = (Int32(next2 * 32) + lane).to(Int64) * Int64(4)
-                                    wm_p1 = ld_global_cs_u32(k_msb_addr + n_off_b)
-                                    wl_p1 = ld_global_cs_u32(k_lsb_addr + n_off_b)
-                                a0 = unpack_k4_fp8x4(wm & Uint32(0x3333), wl & Uint32(0x3333))
-                                a1 = unpack_k4_fp8x4((wm >> Uint32(2)) & Uint32(0x3333), (wl >> Uint32(2)) & Uint32(0x3333))
-                                a2 = unpack_k4_fp8x4((wm >> Uint32(16)) & Uint32(0x3333), (wl >> Uint32(16)) & Uint32(0x3333))
-                                a3 = unpack_k4_fp8x4((wm >> Uint32(18)) & Uint32(0x3333), (wl >> Uint32(18)) & Uint32(0x3333))
-                                kb0_b = Int64(kt * 64) + tg.to(Int64) * Int64(8)
-                                b00, b01 = ld_global_v2_u32(q_gid_addr + kb0_b)
-                                b10, b11 = ld_global_v2_u32(q_gid_addr + kb0_b + Int64(32))
-                                a0_lo, a0_hi = fp8x4_e4m3_to_half2x2(a0)
-                                a1_lo, a1_hi = fp8x4_e4m3_to_half2x2(a1)
-                                d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a0_lo, a1_lo, a0_hi, a1_hi, b00, b01)
-                                a2_lo, a2_hi = fp8x4_e4m3_to_half2x2(a2)
-                                a3_lo, a3_hi = fp8x4_e4m3_to_half2x2(a3)
-                                d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a2_lo, a3_lo, a2_hi, a3_hi, b10, b11)
-                            tok0 = Int32(mt * 16) + gid
-                            tok1 = tok0 + Int32(8)
-                            sck0 = f16_bits_to_f32(ld_global_u16_zext(s_K_addr + tok0.to(Int64) * Int64(2))) * Float32(ALPHA_2B)
-                            sck1 = f16_bits_to_f32(ld_global_u16_zext(s_K_addr + tok1.to(Int64) * Int64(2))) * Float32(ALPHA_2B)
-                            if cutlass.const_expr(mt == 0):
-                                s2_00, s2_01 = sc_g0 + d0 * sck0, sc_g0 + d2 * sck1
-                                s2_10, s2_11 = sc_g1 + d1 * sck0, sc_g1 + d3 * sck1
-                            else:
-                                s2_02, s2_03 = sc_g0 + d0 * sck0, sc_g0 + d2 * sck1
-                                s2_12, s2_13 = sc_g1 + d1 * sck0, sc_g1 + d3 * sck1
+                                a_v = ell_lane - me
+                                b_v = ug - me
+                                p_hat = div_rn_f32(exp_fast_f32(fmax_f32(a_v, Float32(-80.0))), le + Float32(1e-12))
 
-                        # Early plane_v prefetch overlapping with s2 softmax
-                        wv0_a = ld_global_cs_u32(pv_addr + lane.to(Int64) * Int64(4))
-                        wv1_a = ld_global_cs_u32(pv_addr + (Int32(32) + lane).to(Int64) * Int64(4))
-                        if cutlass.const_expr(D_TILES > 1):
-                            wv0_b = ld_global_cs_u32(pv_addr + (Int32(64) + lane).to(Int64) * Int64(4))
-                            wv1_b = ld_global_cs_u32(pv_addr + (Int32(96) + lane).to(Int64) * Int64(4))
+                                m_loc = fmax_f32(b_v, Float32(0.0))
+                                ea = exp_fast_f32(fmax_f32(a_v - m_loc, Float32(-80.0)))
+                                eb = exp_fast_f32(fmax_f32(b_v - m_loc, Float32(-80.0)))
+                                el_s = le * exp_fast_f32(fmax_f32(-m_loc, Float32(-80.0)))
+                                p_tight = div_rn_f32(ea + eb, el_s + eb + Float32(1e-12))
 
-                        mc0 = fmax_f32(fmax_f32(s2_00, s2_01), fmax_f32(s2_02, s2_03))
-                        mc1 = fmax_f32(fmax_f32(s2_10, s2_11), fmax_f32(s2_12, s2_13))
-                        for sh in cutlass.range_constexpr(3):
-                            mask = 4 << sh
-                            mc0 = fmax_f32(mc0, cute.arch.shuffle_sync_bfly(mc0, offset=mask))
-                            mc1 = fmax_f32(mc1, cute.arch.shuffle_sync_bfly(mc1, offset=mask))
+                                sig1 = qn * rho1
+                                gamma = fmin_f32(sqrt_rn_f32(fmax_f32(d2 + sig1 * sig1, Float32(0.0))), Float32(1.0))
+                                om_p = om * p_hat
+                                om_p2 = om_p * om_p
+                                om_m = om_p * gamma
+                                om_m2 = om_m * om_m
+                                om_pt = om * p_tight
+                                t2_g = om_pt * sig1 * (nu1 + Float32(2.0) * (Float32(1.0) - p_hat) * nu_max)
 
-                        e00, e01 = exp_fast_f32(s2_00 - mc0), exp_fast_f32(s2_01 - mc0)
-                        e02, e03 = exp_fast_f32(s2_02 - mc0), exp_fast_f32(s2_03 - mc0)
-                        e10, e11 = exp_fast_f32(s2_10 - mc1), exp_fast_f32(s2_11 - mc1)
-                        e12, e13 = exp_fast_f32(s2_12 - mc1), exp_fast_f32(s2_13 - mc1)
-                        sum0 = e00 + e01 + e02 + e03
-                        sum1 = e10 + e11 + e12 + e13
-                        for sh in cutlass.range_constexpr(3):
-                            mask = 4 << sh
-                            sum0 = sum0 + cute.arch.shuffle_sync_bfly(sum0, offset=mask)
-                            sum1 = sum1 + cute.arch.shuffle_sync_bfly(sum1, offset=mask)
+                            ell_g0 = cute.arch.shuffle_sync(ell_lane, g0)
+                            ell_g1 = cute.arch.shuffle_sync(ell_lane, g1)
 
-                        sum0_c = fmax_f32(sum0, Float32(1e-30))
-                        sum1_c = fmax_f32(sum1, Float32(1e-30))
-                        ell_g0 = mc0 + log_fast_f32(sum0_c)
-                        ell_g1 = mc1 + log_fast_f32(sum1_c)
-                        inv_s0 = div_rn_f32(Float32(1.0), sum0_c)
-                        inv_s1 = div_rn_f32(Float32(1.0), sum1_c)
+                            p2_sum, pt_sum, m2_sum = om_p2, om_p, om_m2
+                            max_om_pt, t2_max = om_pt, t2_g
+                            for sh in cutlass.range_constexpr(3):
+                                mask = 1 << sh
+                                p2_sum = p2_sum + cute.arch.shuffle_sync_bfly(p2_sum, offset=mask)
+                                pt_sum = pt_sum + cute.arch.shuffle_sync_bfly(pt_sum, offset=mask)
+                                m2_sum = m2_sum + cute.arch.shuffle_sync_bfly(m2_sum, offset=mask)
+                                max_om_pt = fmax_f32(max_om_pt, cute.arch.shuffle_sync_bfly(max_om_pt, offset=mask))
+                                t2_max = fmax_f32(t2_max, cute.arch.shuffle_sync_bfly(t2_max, offset=mask))
 
-                        sv_addr = s_V.toint() + phys_cf * Int64(64)
-                        sv0 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(0)).to(Int64) * Int64(2)))
-                        sv1 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(8)).to(Int64) * Int64(2)))
-                        sv2 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(16)).to(Int64) * Int64(2)))
-                        sv3 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(24)).to(Int64) * Int64(2)))
+                            tier0 = Int32(2)
+                            if lane == Int32(0):
+                                p_gqa = sqrt_rn_f32(p2_sum * inv_G)
+                                p_tilde = pt_sum * inv_G
+                                m_gqa = sqrt_rn_f32(m2_sum * inv_G)
+                                if ((p_gqa * nu_max) <= eps_prn_C) & ((max_om_pt * nu_max) <= eps_prn):
+                                    tier0 = Int32(0)
+                                else:
+                                    if (kappa_t2 * t2_max) > eps:
+                                        tier0 = Int32(3)
+                                    else:
+                                        if (m_gqa * nu1) <= (eps_mo * (alpha_mo * p_tilde + (Float32(1.0) - alpha_mo) * inv_C)):
+                                            tier0 = Int32(1)
+                                        else:
+                                            tier0 = Int32(2)
+                            tier = cute.arch.shuffle_sync(tier0, Int32(0))
 
-                        if g0 < G:
-                            p2_g0 = my_p2_addr + g0 * Int32(64)
-                            st_shared_f16_from_f32(p2_g0 + (gid + Int32(0)) * Int32(2), e00 * inv_s0 * sv0)
-                            st_shared_f16_from_f32(p2_g0 + (gid + Int32(8)) * Int32(2), e01 * inv_s0 * sv1)
-                            st_shared_f16_from_f32(p2_g0 + (gid + Int32(16)) * Int32(2), e02 * inv_s0 * sv2)
-                            st_shared_f16_from_f32(p2_g0 + (gid + Int32(24)) * Int32(2), e03 * inv_s0 * sv3)
-                        if g1 < G:
-                            p2_g1 = my_p2_addr + g1 * Int32(64)
-                            st_shared_f16_from_f32(p2_g1 + (gid + Int32(0)) * Int32(2), e10 * inv_s1 * sv0)
-                            st_shared_f16_from_f32(p2_g1 + (gid + Int32(8)) * Int32(2), e11 * inv_s1 * sv1)
-                            st_shared_f16_from_f32(p2_g1 + (gid + Int32(16)) * Int32(2), e12 * inv_s1 * sv2)
-                            st_shared_f16_from_f32(p2_g1 + (gid + Int32(24)) * Int32(2), e13 * inv_s1 * sv3)
-                        cute.arch.sync_warp()
+                        if (record_tiers != Int32(0)) & (lane == Int32(0)):
+                            _ = atomic_add_global_u64(ws_tier_cnt.toint() + tier.to(Int64) * Int64(8), Int64(1))
 
-                        if gid < G:
-                            p2_gid = my_p2_addr + gid * Int32(64)
-                            B_p00, B_p01 = ld_shared_v2_u32(p2_gid + tg * Int32(8))
-                            B_p10, B_p11 = ld_shared_v2_u32(p2_gid + (Int32(4) + tg) * Int32(8))
+                        if tier == Int32(1):
+                            # ---- TIER 1: Monopole -> unit-stride coalesced REDG v_bar reduction ----
+                            w_lane = exp_fast_f32(fmin_f32(ell_lane - m_ref_lane, Float32(75.0))) if (lane < G) else Float32(0.0)
+                            if lane < G:
+                                l_idx = (bh.to(Int64) * Int64(S_ACC) + stripe.to(Int64)) * G.to(Int64) + lane.to(Int64)
+                                red_add_global_f32(ws_l_acc.toint() + l_idx * Int64(4), w_lane)
+                            vb16_addr = plane_mo.toint() + phys_cf * Int64(D * 2)
+                            my_vb_off_t1 = warp_id * Int32(D)
+                            for k_i in cutlass.range_constexpr(CH):
+                                sm_vb[my_vb_off_t1 + Int32(k_i * 32) + lane] = bf16_bits_to_f32(
+                                    ld_global_cs_u16_zext(vb16_addr + (Int32(k_i * 32) + lane).to(Int64) * Int64(2))
+                                )
+                            g_it = Int32(0)
+                            while g_it < G:
+                                wg = cute.arch.shuffle_sync(w_lane, g_it)
+                                o_idx = (bh.to(Int64) * Int64(S_ACC) + stripe.to(Int64)) * G.to(Int64) + g_it.to(Int64)
+                                odst_addr = ws_o_acc.toint() + o_idx * Int64(D * 4)
+                                for k_i in cutlass.range_constexpr(CH):
+                                    red_add_global_f32(
+                                        odst_addr + (Int32(k_i * 32) + lane).to(Int64) * Int64(4),
+                                        wg * Float32(sm_vb[my_vb_off_t1 + Int32(k_i * 32) + lane]),
+                                    )
+                                g_it = g_it + Int32(1)
+                        else:
+                            if tier >= Int32(2):
+                                # ---- UNIFIED TIER-1 (tier==2) & TIER-2 (tier==3) -> Exact FP16 K-Permuted V^T @ P^T ----
+                                my_vb_off = warp_id * Int32(D)
+                                pv_addr = plane_v.toint() + phys_cf * Int64(D_TILES * 2 * 32 * 4)
 
-                    mref0 = cute.arch.shuffle_sync(m_ref_lane, g0)
-                    mref1 = cute.arch.shuffle_sync(m_ref_lane, g1)
-                    w0 = exp_fast_f32(fmin_f32(ell_g0 - mref0, Float32(75.0))) if (g0 < G) else Float32(0.0)
-                    w1 = exp_fast_f32(fmin_f32(ell_g1 - mref1, Float32(75.0))) if (g1 < G) else Float32(0.0)
-                    stripe_base = (bh.to(Int64) * Int64(S_ACC) + stripe.to(Int64)) * G.to(Int64)
-                    if gid == Int32(0):
-                        if g0 < G:
-                            red_add_global_f32(ws_l_acc.toint() + (stripe_base + g0.to(Int64)) * Int64(4), w0)
-                        if g1 < G:
-                            red_add_global_f32(ws_l_acc.toint() + (stripe_base + g1.to(Int64)) * Int64(4), w1)
+                                wv0_a, wv1_a = Uint32(0), Uint32(0)
+                                wv0_b, wv1_b = Uint32(0), Uint32(0)
+                                B_p00, B_p01, B_p10, B_p11 = Uint32(0), Uint32(0), Uint32(0), Uint32(0)
 
-                    g0_c = g0 if (g0 < G) else (G - Int32(1))
-                    g1_c = g1 if (g1 < G) else (G - Int32(1))
-                    o_g0_addr = ws_o_acc.toint() + (stripe_base + g0_c.to(Int64)) * Int64(D * 4)
-                    o_g1_addr = ws_o_acc.toint() + (stripe_base + g1_c.to(Int64)) * Int64(D * 4)
+                                if tier == Int32(2):
+                                    wv0_a = ld_global_cs_u32(pv_addr + lane.to(Int64) * Int64(4))
+                                    wv1_a = ld_global_cs_u32(pv_addr + (Int32(32) + lane).to(Int64) * Int64(4))
+                                    if cutlass.const_expr(D_TILES > 1):
+                                        wv0_b = ld_global_cs_u32(pv_addr + (Int32(64) + lane).to(Int64) * Int64(4))
+                                        wv1_b = ld_global_cs_u32(pv_addr + (Int32(96) + lane).to(Int64) * Int64(4))
 
-                    for dt in cutlass.range_constexpr(D_TILES):
-                        wv0 = wv0_a
-                        wv1 = wv1_a
-                        wv0_a = wv0_b
-                        wv1_a = wv1_b
-                        if cutlass.const_expr(dt + 2 < D_TILES):
-                            wv0_b = ld_global_cs_u32(pv_addr + (Int32(((dt + 2) * 2 + 0) * 32) + lane).to(Int64) * Int64(4))
-                            wv1_b = ld_global_cs_u32(pv_addr + (Int32(((dt + 2) * 2 + 1) * 32) + lane).to(Int64) * Int64(4))
+                                    vb32_addr = plane_mo.toint() + phys_cf * Int64(D * 2)
+                                    if cutlass.const_expr(D == 128):
+                                        u2x, u2y = ld_global_cs_v2_u32(vb32_addr + lane.to(Int64) * Int64(8))
+                                        f0, f1 = bfloat2_to_float2(u2x)
+                                        f2, f3 = bfloat2_to_float2(u2y)
+                                        st_shared_v4_f32(sm_vb_addr + (my_vb_off + Int32(4) * lane) * Int32(4), f0, f1, f2, f3)
+                                    else:
+                                        for p in cutlass.range_constexpr(PAIRS):
+                                            fa, fb = bfloat2_to_float2(
+                                                ld_global_cs_u32(vb32_addr + (Int32(p * 32) + lane).to(Int64) * Int64(4))
+                                            )
+                                            sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(0)] = fa
+                                            sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(1)] = fb
 
-                        d0, d1, d2, d3 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
-                        a0 = unpack_v4_fp8x4(wv0 & Uint32(0xFFFF))
-                        a1 = unpack_v4_fp8x4(wv0 >> Uint32(16))
-                        a0_lo, a0_hi = fp8x4_e4m3_to_half2x2(a0)
-                        a1_lo, a1_hi = fp8x4_e4m3_to_half2x2(a1)
-                        d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a0_lo, a1_lo, a0_hi, a1_hi, B_p00, B_p01)
-                        a2 = unpack_v4_fp8x4(wv1 & Uint32(0xFFFF))
-                        a3 = unpack_v4_fp8x4(wv1 >> Uint32(16))
-                        a2_lo, a2_hi = fp8x4_e4m3_to_half2x2(a2)
-                        a3_lo, a3_hi = fp8x4_e4m3_to_half2x2(a3)
-                        d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a2_lo, a3_lo, a2_hi, a3_hi, B_p10, B_p11)
+                                    qa = Uint32(0)
+                                    qb = Uint32(0)
+                                    sva_x, sva_y = Uint32(0), Uint32(0)
+                                    svb_x, svb_y = Uint32(0), Uint32(0)
+                                    qs = Float32(0.0)
+                                    if gid < G:
+                                        qu32_addr = ws_q_u8.toint() + (cf * G.to(Int64) + gid.to(Int64)) * Int64(32)
+                                        qa = ld_global_cs_u32(qu32_addr + tg.to(Int64) * Int64(4))
+                                        qb = ld_global_cs_u32(qu32_addr + (Int32(4) + tg).to(Int64) * Int64(4))
+                                        sv64_addr = s_V.toint() + phys_cf * Int64(64)
+                                        sva_x, sva_y = ld_global_cs_v2_u32(sv64_addr + tg.to(Int64) * Int64(8))
+                                        svb_x, svb_y = ld_global_cs_v2_u32(sv64_addr + (Int32(4) + tg).to(Int64) * Int64(8))
+                                        qs = (
+                                            (qa & Uint32(0xFF)).to(Float32)
+                                            + ((qa >> Uint32(8)) & Uint32(0xFF)).to(Float32)
+                                            + ((qa >> Uint32(16)) & Uint32(0xFF)).to(Float32)
+                                            + ((qa >> Uint32(24)) & Uint32(0xFF)).to(Float32)
+                                            + (qb & Uint32(0xFF)).to(Float32)
+                                            + ((qb >> Uint32(8)) & Uint32(0xFF)).to(Float32)
+                                            + ((qb >> Uint32(16)) & Uint32(0xFF)).to(Float32)
+                                            + ((qb >> Uint32(24)) & Uint32(0xFF)).to(Float32)
+                                        )
+                                    qs = qs + cute.arch.shuffle_sync_bfly(qs, offset=1)
+                                    qs = qs + cute.arch.shuffle_sync_bfly(qs, offset=2)
+                                    if gid < G:
+                                        inv_qs = div_rn_f32(Float32(1.0), fmax_f32(qs, Float32(1.0)))
+                                        s0, s1 = unpack_half2_to_f32x2(sva_x)
+                                        B_p00 = pack_f32x2_to_half2(
+                                            (qa & Uint32(0xFF)).to(Float32) * inv_qs * s0,
+                                            ((qa >> Uint32(8)) & Uint32(0xFF)).to(Float32) * inv_qs * s1,
+                                        )
+                                        s2, s3 = unpack_half2_to_f32x2(sva_y)
+                                        B_p01 = pack_f32x2_to_half2(
+                                            ((qa >> Uint32(16)) & Uint32(0xFF)).to(Float32) * inv_qs * s2,
+                                            ((qa >> Uint32(24)) & Uint32(0xFF)).to(Float32) * inv_qs * s3,
+                                        )
+                                        s4, s5 = unpack_half2_to_f32x2(svb_x)
+                                        B_p10 = pack_f32x2_to_half2(
+                                            (qb & Uint32(0xFF)).to(Float32) * inv_qs * s4,
+                                            ((qb >> Uint32(8)) & Uint32(0xFF)).to(Float32) * inv_qs * s5,
+                                        )
+                                        s6, s7 = unpack_half2_to_f32x2(svb_y)
+                                        B_p11 = pack_f32x2_to_half2(
+                                            ((qb >> Uint32(16)) & Uint32(0xFF)).to(Float32) * inv_qs * s6,
+                                            ((qb >> Uint32(24)) & Uint32(0xFF)).to(Float32) * inv_qs * s7,
+                                        )
+                                    cute.arch.sync_warp()
+                                else:
+                                    # Tier-2: Reuse SMEM-staged <q_g, k_bar_c> from sm_meta.w + 2-tile-ahead k_msb/k_lsb
+                                    sc_lane = Float32(0.0)
+                                    if lane < G:
+                                        sc_lane = Float32(sm_meta[(c_in_cta * G + lane) * Int32(4) + Int32(3)])
+                                    sc_g0 = cute.arch.shuffle_sync(sc_lane, g0)
+                                    sc_g1 = cute.arch.shuffle_sync(sc_lane, g1)
 
-                        d_idx0 = Int32(dt * 16) + gid
-                        d_idx1 = d_idx0 + Int32(8)
-                        vb0 = Float32(sm_vb[my_vb_off + d_idx0])
-                        vb1 = Float32(sm_vb[my_vb_off + d_idx1])
-                        if g0 < G:
-                            red_add_global_f32(o_g0_addr + d_idx0.to(Int64) * Int64(4), w0 * (vb0 + d0))
-                            red_add_global_f32(o_g0_addr + d_idx1.to(Int64) * Int64(4), w0 * (vb1 + d2))
-                        if g1 < G:
-                            red_add_global_f32(o_g1_addr + d_idx0.to(Int64) * Int64(4), w1 * (vb0 + d1))
-                            red_add_global_f32(o_g1_addr + d_idx1.to(Int64) * Int64(4), w1 * (vb1 + d3))
+                                    my_p2_addr = sm_p2_addr + warp_id * Int32(512)
+                                    p1_addr = plane_p1.toint() + phys_cf * Int64(P1_STRIDE)
+                                    k_msb_addr = p1_addr + Int64(2 * D)
+                                    s_K_addr = p1_addr + Int64(10 * D)
+                                    k_lsb_addr = plane_k_lsb.toint() + phys_cf * Int64(2 * K_TILES * 32 * 4)
+                                    q_gid_addr = ws_q_g.toint() + (bh.to(Int64) * Int64(8 * D) + gid.to(Int64) * Int64(D)) * Int64(2)
 
+                                    wm_p0 = ld_global_cs_u32(k_msb_addr + lane.to(Int64) * Int64(4))
+                                    wl_p0 = ld_global_cs_u32(k_lsb_addr + lane.to(Int64) * Int64(4))
+                                    wm_p1 = ld_global_cs_u32(k_msb_addr + (Int32(32) + lane).to(Int64) * Int64(4))
+                                    wl_p1 = ld_global_cs_u32(k_lsb_addr + (Int32(32) + lane).to(Int64) * Int64(4))
+
+                                    # Stage v_bar_c concurrently while first 2 k_msb/k_lsb tiles are in flight
+                                    vb32_addr = plane_mo.toint() + phys_cf * Int64(D * 2)
+                                    if cutlass.const_expr(D == 128):
+                                        u2x, u2y = ld_global_cs_v2_u32(vb32_addr + lane.to(Int64) * Int64(8))
+                                        f0, f1 = bfloat2_to_float2(u2x)
+                                        f2, f3 = bfloat2_to_float2(u2y)
+                                        st_shared_v4_f32(sm_vb_addr + (my_vb_off + Int32(4) * lane) * Int32(4), f0, f1, f2, f3)
+                                    else:
+                                        for p in cutlass.range_constexpr(PAIRS):
+                                            fa, fb = bfloat2_to_float2(
+                                                ld_global_cs_u32(vb32_addr + (Int32(p * 32) + lane).to(Int64) * Int64(4))
+                                            )
+                                            sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(0)] = fa
+                                            sm_vb[my_vb_off + Int32(p * 64) + Int32(2) * lane + Int32(1)] = fb
+
+                                    s2_00, s2_01, s2_02, s2_03 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
+                                    s2_10, s2_11, s2_12, s2_13 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
+                                    for mt in cutlass.range_constexpr(2):
+                                        d0, d1, d2, d3 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
+                                        for kt in cutlass.range_constexpr(K_TILES):
+                                            wm = wm_p0
+                                            wl = wl_p0
+                                            wm_p0 = wm_p1
+                                            wl_p0 = wl_p1
+                                            next2 = mt * K_TILES + kt + 2
+                                            if cutlass.const_expr(next2 < 2 * K_TILES):
+                                                n_off_b = (Int32(next2 * 32) + lane).to(Int64) * Int64(4)
+                                                wm_p1 = ld_global_cs_u32(k_msb_addr + n_off_b)
+                                                wl_p1 = ld_global_cs_u32(k_lsb_addr + n_off_b)
+                                            a0 = unpack_k4_fp8x4(wm & Uint32(0x3333), wl & Uint32(0x3333))
+                                            a1 = unpack_k4_fp8x4((wm >> Uint32(2)) & Uint32(0x3333), (wl >> Uint32(2)) & Uint32(0x3333))
+                                            a2 = unpack_k4_fp8x4((wm >> Uint32(16)) & Uint32(0x3333), (wl >> Uint32(16)) & Uint32(0x3333))
+                                            a3 = unpack_k4_fp8x4((wm >> Uint32(18)) & Uint32(0x3333), (wl >> Uint32(18)) & Uint32(0x3333))
+                                            kb0_b = Int64(kt * 64) + tg.to(Int64) * Int64(8)
+                                            b00, b01 = ld_global_v2_u32(q_gid_addr + kb0_b)
+                                            b10, b11 = ld_global_v2_u32(q_gid_addr + kb0_b + Int64(32))
+                                            a0_lo, a0_hi = fp8x4_e4m3_to_half2x2(a0)
+                                            a1_lo, a1_hi = fp8x4_e4m3_to_half2x2(a1)
+                                            d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a0_lo, a1_lo, a0_hi, a1_hi, b00, b01)
+                                            a2_lo, a2_hi = fp8x4_e4m3_to_half2x2(a2)
+                                            a3_lo, a3_hi = fp8x4_e4m3_to_half2x2(a3)
+                                            d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a2_lo, a3_lo, a2_hi, a3_hi, b10, b11)
+                                        tok0 = Int32(mt * 16) + gid
+                                        tok1 = tok0 + Int32(8)
+                                        sck0 = f16_bits_to_f32(ld_global_u16_zext(s_K_addr + tok0.to(Int64) * Int64(2))) * Float32(ALPHA_2B)
+                                        sck1 = f16_bits_to_f32(ld_global_u16_zext(s_K_addr + tok1.to(Int64) * Int64(2))) * Float32(ALPHA_2B)
+                                        if cutlass.const_expr(mt == 0):
+                                            s2_00, s2_01 = sc_g0 + d0 * sck0, sc_g0 + d2 * sck1
+                                            s2_10, s2_11 = sc_g1 + d1 * sck0, sc_g1 + d3 * sck1
+                                        else:
+                                            s2_02, s2_03 = sc_g0 + d0 * sck0, sc_g0 + d2 * sck1
+                                            s2_12, s2_13 = sc_g1 + d1 * sck0, sc_g1 + d3 * sck1
+
+                                    # Early plane_v prefetch overlapping with s2 softmax
+                                    wv0_a = ld_global_cs_u32(pv_addr + lane.to(Int64) * Int64(4))
+                                    wv1_a = ld_global_cs_u32(pv_addr + (Int32(32) + lane).to(Int64) * Int64(4))
+                                    if cutlass.const_expr(D_TILES > 1):
+                                        wv0_b = ld_global_cs_u32(pv_addr + (Int32(64) + lane).to(Int64) * Int64(4))
+                                        wv1_b = ld_global_cs_u32(pv_addr + (Int32(96) + lane).to(Int64) * Int64(4))
+
+                                    mc0 = fmax_f32(fmax_f32(s2_00, s2_01), fmax_f32(s2_02, s2_03))
+                                    mc1 = fmax_f32(fmax_f32(s2_10, s2_11), fmax_f32(s2_12, s2_13))
+                                    for sh in cutlass.range_constexpr(3):
+                                        mask = 4 << sh
+                                        mc0 = fmax_f32(mc0, cute.arch.shuffle_sync_bfly(mc0, offset=mask))
+                                        mc1 = fmax_f32(mc1, cute.arch.shuffle_sync_bfly(mc1, offset=mask))
+
+                                    e00, e01 = exp_fast_f32(s2_00 - mc0), exp_fast_f32(s2_01 - mc0)
+                                    e02, e03 = exp_fast_f32(s2_02 - mc0), exp_fast_f32(s2_03 - mc0)
+                                    e10, e11 = exp_fast_f32(s2_10 - mc1), exp_fast_f32(s2_11 - mc1)
+                                    e12, e13 = exp_fast_f32(s2_12 - mc1), exp_fast_f32(s2_13 - mc1)
+                                    sum0 = e00 + e01 + e02 + e03
+                                    sum1 = e10 + e11 + e12 + e13
+                                    for sh in cutlass.range_constexpr(3):
+                                        mask = 4 << sh
+                                        sum0 = sum0 + cute.arch.shuffle_sync_bfly(sum0, offset=mask)
+                                        sum1 = sum1 + cute.arch.shuffle_sync_bfly(sum1, offset=mask)
+
+                                    sum0_c = fmax_f32(sum0, Float32(1e-30))
+                                    sum1_c = fmax_f32(sum1, Float32(1e-30))
+                                    ell_g0 = mc0 + log_fast_f32(sum0_c)
+                                    ell_g1 = mc1 + log_fast_f32(sum1_c)
+                                    inv_s0 = div_rn_f32(Float32(1.0), sum0_c)
+                                    inv_s1 = div_rn_f32(Float32(1.0), sum1_c)
+
+                                    sv_addr = s_V.toint() + phys_cf * Int64(64)
+                                    sv0 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(0)).to(Int64) * Int64(2)))
+                                    sv1 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(8)).to(Int64) * Int64(2)))
+                                    sv2 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(16)).to(Int64) * Int64(2)))
+                                    sv3 = f16_bits_to_f32(ld_global_u16_zext(sv_addr + (gid + Int32(24)).to(Int64) * Int64(2)))
+
+                                    if g0 < G:
+                                        p2_g0 = my_p2_addr + g0 * Int32(64)
+                                        st_shared_f16_from_f32(p2_g0 + (gid + Int32(0)) * Int32(2), e00 * inv_s0 * sv0)
+                                        st_shared_f16_from_f32(p2_g0 + (gid + Int32(8)) * Int32(2), e01 * inv_s0 * sv1)
+                                        st_shared_f16_from_f32(p2_g0 + (gid + Int32(16)) * Int32(2), e02 * inv_s0 * sv2)
+                                        st_shared_f16_from_f32(p2_g0 + (gid + Int32(24)) * Int32(2), e03 * inv_s0 * sv3)
+                                    if g1 < G:
+                                        p2_g1 = my_p2_addr + g1 * Int32(64)
+                                        st_shared_f16_from_f32(p2_g1 + (gid + Int32(0)) * Int32(2), e10 * inv_s1 * sv0)
+                                        st_shared_f16_from_f32(p2_g1 + (gid + Int32(8)) * Int32(2), e11 * inv_s1 * sv1)
+                                        st_shared_f16_from_f32(p2_g1 + (gid + Int32(16)) * Int32(2), e12 * inv_s1 * sv2)
+                                        st_shared_f16_from_f32(p2_g1 + (gid + Int32(24)) * Int32(2), e13 * inv_s1 * sv3)
+                                    cute.arch.sync_warp()
+
+                                    if gid < G:
+                                        p2_gid = my_p2_addr + gid * Int32(64)
+                                        B_p00, B_p01 = ld_shared_v2_u32(p2_gid + tg * Int32(8))
+                                        B_p10, B_p11 = ld_shared_v2_u32(p2_gid + (Int32(4) + tg) * Int32(8))
+
+                                mref0 = cute.arch.shuffle_sync(m_ref_lane, g0)
+                                mref1 = cute.arch.shuffle_sync(m_ref_lane, g1)
+                                w0 = exp_fast_f32(fmin_f32(ell_g0 - mref0, Float32(75.0))) if (g0 < G) else Float32(0.0)
+                                w1 = exp_fast_f32(fmin_f32(ell_g1 - mref1, Float32(75.0))) if (g1 < G) else Float32(0.0)
+                                stripe_base = (bh.to(Int64) * Int64(S_ACC) + stripe.to(Int64)) * G.to(Int64)
+                                if gid == Int32(0):
+                                    if g0 < G:
+                                        red_add_global_f32(ws_l_acc.toint() + (stripe_base + g0.to(Int64)) * Int64(4), w0)
+                                    if g1 < G:
+                                        red_add_global_f32(ws_l_acc.toint() + (stripe_base + g1.to(Int64)) * Int64(4), w1)
+
+                                g0_c = g0 if (g0 < G) else (G - Int32(1))
+                                g1_c = g1 if (g1 < G) else (G - Int32(1))
+                                o_g0_addr = ws_o_acc.toint() + (stripe_base + g0_c.to(Int64)) * Int64(D * 4)
+                                o_g1_addr = ws_o_acc.toint() + (stripe_base + g1_c.to(Int64)) * Int64(D * 4)
+
+                                for dt in cutlass.range_constexpr(D_TILES):
+                                    wv0 = wv0_a
+                                    wv1 = wv1_a
+                                    wv0_a = wv0_b
+                                    wv1_a = wv1_b
+                                    if cutlass.const_expr(dt + 2 < D_TILES):
+                                        wv0_b = ld_global_cs_u32(pv_addr + (Int32(((dt + 2) * 2 + 0) * 32) + lane).to(Int64) * Int64(4))
+                                        wv1_b = ld_global_cs_u32(pv_addr + (Int32(((dt + 2) * 2 + 1) * 32) + lane).to(Int64) * Int64(4))
+
+                                    d0, d1, d2, d3 = Float32(0.0), Float32(0.0), Float32(0.0), Float32(0.0)
+                                    a0 = unpack_v4_fp8x4(wv0 & Uint32(0xFFFF))
+                                    a1 = unpack_v4_fp8x4(wv0 >> Uint32(16))
+                                    a0_lo, a0_hi = fp8x4_e4m3_to_half2x2(a0)
+                                    a1_lo, a1_hi = fp8x4_e4m3_to_half2x2(a1)
+                                    d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a0_lo, a1_lo, a0_hi, a1_hi, B_p00, B_p01)
+                                    a2 = unpack_v4_fp8x4(wv1 & Uint32(0xFFFF))
+                                    a3 = unpack_v4_fp8x4(wv1 >> Uint32(16))
+                                    a2_lo, a2_hi = fp8x4_e4m3_to_half2x2(a2)
+                                    a3_lo, a3_hi = fp8x4_e4m3_to_half2x2(a3)
+                                    d0, d1, d2, d3 = f16_mma_m16n8k16_f32(d0, d1, d2, d3, a2_lo, a3_lo, a2_hi, a3_hi, B_p10, B_p11)
+
+                                    d_idx0 = Int32(dt * 16) + gid
+                                    d_idx1 = d_idx0 + Int32(8)
+                                    vb0 = Float32(sm_vb[my_vb_off + d_idx0])
+                                    vb1 = Float32(sm_vb[my_vb_off + d_idx1])
+                                    if g0 < G:
+                                        red_add_global_f32(o_g0_addr + d_idx0.to(Int64) * Int64(4), w0 * (vb0 + d0))
+                                        red_add_global_f32(o_g0_addr + d_idx1.to(Int64) * Int64(4), w0 * (vb1 + d2))
+                                    if g1 < G:
+                                        red_add_global_f32(o_g1_addr + d_idx0.to(Int64) * Int64(4), w1 * (vb0 + d1))
+                                        red_add_global_f32(o_g1_addr + d_idx1.to(Int64) * Int64(4), w1 * (vb1 + d3))
+
+                    k_it = k_it + Int32(1)
 
 # ============================================================================
 # KERNEL 3: Striped Finalize (Reduces S_ACC=16 L2-hot stripes + inverse FWHT)
@@ -4583,7 +4722,7 @@ def _get_pass2_kernel(device_idx: int, D: int, paged: bool):
         )
         k = cute.compile(
             Pass2V3Kernel(D, paged=paged), ptrs,
-            Int32(1), Int32(1), Int32(4), Int32(16), Int32(1), Int32(4), Int32(4), Int32(0), Int32(1),
+            Int32(1), Int32(1), Int32(4), Int32(16), Int32(1), Int32(4), Int32(4), Int32(0), Int32(1), Int32(1),
             Float32(0.1), Float32(5.2655), Float32(0.5), Float32(2.0), Int32(0), st,
         )
         _COMPILED_CACHE[key] = k
@@ -5214,8 +5353,10 @@ def _launch_decode_4kernels(
 ) -> None:
     BH = B * H_kv
     red_bx = 32 if M1 <= 32 else 256
-    M2_far = (C_or_maxC + 3) // 4
     p2_wave = (num_sms * 6) if D == 256 else (num_sms * 8)
+    p2_step = 4 if (BH * ((C_or_maxC + 15) // 16) >= p2_wave) else 1
+    p2_cta_cells = 4 * p2_step
+    M2_far = (C_or_maxC + p2_cta_cells - 1) // p2_cta_cells
     if K_loc > 0 and BH * (M2_far + K_loc) <= p2_wave:
         M2 = M2_far + K_loc
         ex_start_p2 = M2_far
@@ -5304,7 +5445,7 @@ def _launch_decode_4kernels(
                 _ptr(ws["tier_cnt"], Int64),
             ),
             Int32(BH), Int32(H_kv), Int32(G), Int32(C_or_maxC), Int32(max_pages),
-            Int32(M2), Int32(M2_far), Int32(ex_start_p2), Int32(K_loc),
+            Int32(M2), Int32(M2_far), Int32(ex_start_p2), Int32(K_loc), Int32(p2_step),
             Float32(eps), Float32(kappa_t2), Float32(alpha_mo), Float32(eps_mo_mult),
             Int32(1 if record_tiers else 0), st,
         )
