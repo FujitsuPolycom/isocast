@@ -227,7 +227,9 @@
 \vspace{8pt}
 {\sffamily\fontsize{10.5}{13}\selectfont\color{ink}Antonio Fiumano}\quad
 {\color{rulelight}|}\quad
-{\ttfamily\small\color{muted}antof@outlook.com}\par
+{\ttfamily\small\color{muted}antof@outlook.com}\quad
+{\color{rulelight}|}\quad
+{\ttfamily\small\href{https://github.com/repne/isocast}{github.com/repne/isocast}}\par
 
 \begin{abstractcard}
   {\sffamily\bfseries\scriptsize\color{accentwarmdark}ABSTRACT}\par\vspace{4pt}
@@ -1045,16 +1047,16 @@ Across 16K--32K live decoding (Table~\ref{tab:mistral_live_accuracy}), IsoCast \
 
 \begin{table}[ht]
 \centering
-\caption{Mistral-7B-Instruct-v0.3 teacher-forced live 32-layer decode fidelity relative to BF16 across 8K--32K contexts (mean $\pm$ SE across 14 disjoint GovReport spans; 63 scored transitions/span; BF16 reference has $\text{KL} = 0$, $\text{Top-1} = 100\%$, $\Delta\text{PPL} = 0$; starred methods ($^*$) share IsoCast's uncompressed window; $\varepsilon = 0$ is dense 4-bit IsoCast).}
-\label{tab:mistral_live_accuracy}
-\input{tables/table_mistral_live_accuracy.tex}
+\caption{Mistral-7B-Instruct-v0.3 interleaved paged decode latency ($\mu\text{s}$/layer at 2200 MHz locked, 6 sampled layers 0, 6, 12, 19, 25, 31) and extrapolated 32-layer KV+workspace memory (GiB; Docs = distinct captured documents; IC = IsoCast; NVFP4 = mean of 4o6k and 4o6kv; Speedup = $\text{NVFP4} / \text{IC bal}$). Ragged $B = 8$ covers [8K, 8K, 16K, 16K, 16K, 32K, 32K, 32K].}
+\label{tab:mistral_paged_decode}
+\input{tables/table_mistral_paged_decode.tex}
 \end{table}
 
 \begin{table}[ht]
 \centering
-\caption{Mistral-7B-Instruct-v0.3 interleaved paged decode latency ($\mu\text{s}$/layer at 2200 MHz locked, 6 sampled layers 0, 6, 12, 19, 25, 31) and extrapolated 32-layer KV+workspace memory (GiB; Docs = distinct captured documents; IC = IsoCast; NVFP4 = mean of 4o6k and 4o6kv; Speedup = $\text{NVFP4} / \text{IC bal}$). Ragged $B = 8$ covers [8K, 8K, 16K, 16K, 16K, 32K, 32K, 32K].}
-\label{tab:mistral_paged_decode}
-\input{tables/table_mistral_paged_decode.tex}
+\caption{Mistral-7B-Instruct-v0.3 teacher-forced live 32-layer decode fidelity relative to BF16 across 8K--32K contexts (mean $\pm$ SE across 14 disjoint GovReport spans; 63 scored transitions/span; BF16 reference has $\text{KL} = 0$, $\text{Top-1} = 100\%$, $\Delta\text{PPL} = 0$; starred methods ($^*$) share IsoCast's uncompressed window; $\varepsilon = 0$ is dense 4-bit IsoCast).}
+\label{tab:mistral_live_accuracy}
+\input{tables/table_mistral_live_accuracy.tex}
 \end{table}
 
 \begin{table}[ht]
