@@ -226,8 +226,7 @@ def load_stage3_data(s3_path: Path):
 
 def make_fig(title: str, subtitle: str, legend_items: list, ncol: int = 3, figsize=FIGSIZE):
     fig, ax = plt.subplots(figsize=figsize, dpi=DPI)
-    fig.suptitle(title, fontsize=13.6, fontweight="bold", color="#0F172A", y=0.968)
-    fig.text(0.5, 0.920, subtitle, ha="center", va="center", fontsize=10.0, color="#475569")
+    ax.set_title(title, fontsize=12.6, fontweight="bold", color="#0F172A", pad=10)
 
     if legend_items:
         handles, labels = [], []
@@ -235,16 +234,16 @@ def make_fig(title: str, subtitle: str, legend_items: list, ncol: int = 3, figsi
             handles.append(
                 plt.Line2D(
                     [0], [0], color=col, marker=marker, linestyle=ls,
-                    linewidth=2.4, markersize=7.2 if marker else 0,
+                    linewidth=2.4, markersize=7.0 if marker else 0,
                     markeredgecolor="white", markeredgewidth=0.7,
                 )
             )
             labels.append(lbl)
 
-        fig.legend(
+        ax.legend(
             handles, labels,
             loc="upper center",
-            bbox_to_anchor=(0.5, 0.880),
+            bbox_to_anchor=(0.5, -0.145),
             ncol=ncol,
             frameon=True,
             facecolor="#F4F2ED",
@@ -253,16 +252,15 @@ def make_fig(title: str, subtitle: str, legend_items: list, ncol: int = 3, figsi
             columnspacing=1.5,
             handlelength=2.2,
             handletextpad=0.6,
-            borderpad=0.45,
+            borderpad=0.42,
         )
     return fig, ax
 
 
-def finalize_fig(fig, note: str, filename: str, top_rect: float = 0.775):
-    fig.text(0.5, 0.022, note, ha="center", va="center", fontsize=9.4, color="#475569")
-    plt.tight_layout(rect=[0.012, 0.048, 0.988, top_rect])
+def finalize_fig(fig, note: str, filename: str, top_rect: float = 0.98):
+    plt.tight_layout(rect=[0.005, 0.01, 0.995, top_rect])
     out_path = OUT_DIR / filename
-    fig.savefig(out_path, dpi=DPI)
+    fig.savefig(out_path, dpi=DPI, bbox_inches="tight", pad_inches=0.06)
     plt.close(fig)
     return out_path
 
@@ -577,8 +575,6 @@ def save_stage4_charts(s4: dict):
     # 1. Tier Occupancy & Effective B/tok Read (2-panel)
     occ_by_lp = {(int(r["L"]), r["preset"]): r for r in s4["part_a_occupancy"]}
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 6.2), dpi=DPI)
-    fig.suptitle("IsoCast Internal Diagnostics (Qwen3-30B-A3B, B=8): Tier Occupancy & KV Read Traffic",
-                 fontsize=14.5, fontweight="bold", color="#0F172A", y=0.975)
 
     # Left panel: stacked bar of %Prn / %Mo / %T1 / %T2 for balanced (eps=0.10)
     prn = np.array([occ_by_lp[(L, "ic_bal")]["p_prn"] for L in CONTEXT_LENS])
@@ -607,7 +603,7 @@ def save_stage4_charts(s4: dict):
     ax1.set_ylabel("Share of Far Cells (%)")
     ax1.set_ylim(0, 114)
     ax1.spines["top"].set_visible(False); ax1.spines["right"].set_visible(False)
-    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=True, facecolor="#F4F2ED", fontsize=9.6)
+    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.5)
 
     # Right panel: effective total read B/tok vs NVFP4 & FP8-TH
     end_bw = []
@@ -630,17 +626,15 @@ def save_stage4_charts(s4: dict):
     add_right_labels(ax2, end_bw, is_log=False, min_frac_gap=0.068)
     ax2.grid(axis="y", linestyle="--", color="#E2E8F0")
     ax2.spines["top"].set_visible(False); ax2.spines["right"].set_visible(False)
-    ax2.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=True, facecolor="#F4F2ED", fontsize=9.4)
+    ax2.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.3)
 
-    plt.tight_layout(rect=[0.01, 0.04, 0.99, 0.92], w_pad=2.2)
+    plt.tight_layout(rect=[0.005, 0.01, 0.995, 0.99], w_pad=2.2)
     p_occ = OUT_DIR / "tier_occupancy.png"
-    fig.savefig(p_occ, dpi=DPI); plt.close(fig)
+    fig.savefig(p_occ, dpi=DPI, bbox_inches="tight", pad_inches=0.06); plt.close(fig)
     out.append(p_occ)
 
     # 2. Component Ablation Chart (64K & 256K)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 6.7), dpi=DPI, sharey=True)
-    fig.suptitle("IsoCast Component Ablation (Qwen3-30B-A3B, B=8, ε=0.10; ← lower is better)",
-                 fontsize=13.8, fontweight="bold", color="#0F172A", y=0.975)
 
     max_mn_all = max(
         max(r["mean_rl2"] for r in s4["part_b_ablations"]["64K"]),
@@ -653,7 +647,7 @@ def save_stage4_charts(s4: dict):
         Patch(facecolor="#FF7000", label="Major read-traffic regression (+22–32%)"),
         Patch(facecolor="#64748B", label="Tail-only or negligible mean effect"),
     ]
-    fig.legend(handles=legend_handles, loc="upper center", bbox_to_anchor=(0.5, 0.935),
+    fig.legend(handles=legend_handles, loc="lower center", bbox_to_anchor=(0.55, -0.04),
                ncol=2, frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.4)
 
     pretty_abl = {
@@ -696,19 +690,17 @@ def save_stage4_charts(s4: dict):
         ax.set_yticks(y_pos); ax.set_yticklabels(names, fontsize=9.6)
         ax.set_xlabel("Mean Per-Head Relative L₂ Error")
         ax.set_title(f"{lkey} Context  (annotations: max RL₂ | Far B/tok)", fontsize=11.2, fontweight="bold")
-        ax.set_xlim(0, max_mn_all * 2.18)
+        ax.set_xlim(0, max_mn_all * 1.96)
         ax.grid(axis="x", linestyle="--", color="#E2E8F0", zorder=1)
         ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)
 
-    plt.tight_layout(rect=[0.01, 0.02, 0.99, 0.86], w_pad=1.6)
+    plt.tight_layout(rect=[0.005, 0.08, 0.995, 0.99], w_pad=1.6)
     p_abl = OUT_DIR / "component_ablation.png"
-    fig.savefig(p_abl, dpi=DPI); plt.close(fig)
+    fig.savefig(p_abl, dpi=DPI, bbox_inches="tight", pad_inches=0.06); plt.close(fig)
     out.append(p_abl)
 
     # 3. Pareto Frontier vs Rotated MW-NVFP4*, Quest, and Multipole at 256K (Log Y)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 6.9), dpi=DPI)
-    fig.suptitle("Read-Traffic vs. Accuracy–Memory Pareto Frontier at 256K (B=8, Qwen3-30B-A3B; ↙)",
-                 fontsize=13.5, fontweight="bold", color="#0F172A", y=0.975)
 
     occ256 = {r["preset"]: r for r in s4["part_a_occupancy"] if int(r["L"]) == 262144}
     base256 = {r["name"]: r for r in s4["part_c_baselines"]["256K"]}
@@ -758,41 +750,28 @@ def save_stage4_charts(s4: dict):
         ax.grid(axis="x", linestyle=":", color="#E2E8F0")
         ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)
 
-    ph_bws = [r["b_far_krn"] for k, r in base256.items() if ("PerHead" in k or "Multipole-PH" in k)]
-    ph_lo, ph_hi = int(round(min(ph_bws))), int(round(max(ph_bws)))
-    sp_stor = base256["Quest-GQA top12%"]["stor_b"]
-    fig.text(
-        0.5, 0.018,
-        f"* = matched uncompressed window. Sparse BF16 caches store {sp_stor:.0f} B/tok ({sp_stor / 150.25:.1f}× IsoCast); PerHead GQA-union variants ({ph_lo}–{ph_hi} B/tok) are tabulated separately.",
-        ha="center", va="center", fontsize=9.1, color="#475569",
-    )
-    plt.tight_layout(rect=[0.01, 0.04, 0.99, 0.92], w_pad=2.2)
+    plt.tight_layout(rect=[0.005, 0.01, 0.995, 0.99], w_pad=2.2)
     p_par = OUT_DIR / "pareto_baselines.png"
-    fig.savefig(p_par, dpi=DPI); plt.close(fig)
+    fig.savefig(p_par, dpi=DPI, bbox_inches="tight", pad_inches=0.06); plt.close(fig)
     out.append(p_par)
     return out
 
 
 def save_clock_sensitivity_chart(s3_2200: dict, s3_2800: dict):
     fig, ax = plt.subplots(figsize=(11.4, 6.7), dpi=DPI)
-    fig.suptitle("SM-Clock Sensitivity: 2200 vs. 2800 MHz (↑)", fontsize=14.6, fontweight="bold", color="#0F172A", y=0.972)
-    fig.text(
-        0.5, 0.925,
-        "IsoCast balanced speedup over tuned b12x NVFP4 across 8K–256K (fixed 13,365 MHz GDDR7; > 1.0× = IsoCast faster)",
-        ha="center", va="center", fontsize=10.2, color="#475569",
-    )
+    ax.set_title("SM-Clock Sensitivity: 2200 MHz vs. Unlocked Boost (↑)", fontsize=12.6, fontweight="bold", color="#0F172A", pad=10)
     handles = [
         plt.Line2D([0], [0], color="#0078FF", marker="o", linestyle="-",  linewidth=2.5, markersize=7.0, markerfacecolor="#0078FF", markeredgecolor="white", label="B=1  (2200 MHz)"),
-        plt.Line2D([0], [0], color="#0078FF", marker="o", linestyle="--", linewidth=1.9, markersize=6.8, markerfacecolor="white",   markeredgecolor="#0078FF", markeredgewidth=1.7, label="B=1  (2800 MHz)"),
+        plt.Line2D([0], [0], color="#0078FF", marker="o", linestyle="--", linewidth=1.9, markersize=6.8, markerfacecolor="white",   markeredgecolor="#0078FF", markeredgewidth=1.7, label="B=1  (2800 MHz / boost)"),
         plt.Line2D([0], [0], color="#0F766E", marker="s", linestyle="-",  linewidth=2.5, markersize=6.8, markerfacecolor="#0F766E", markeredgecolor="white", label="B=8  (2200 MHz)"),
-        plt.Line2D([0], [0], color="#0F766E", marker="s", linestyle="--", linewidth=1.9, markersize=6.6, markerfacecolor="white",   markeredgecolor="#0F766E", markeredgewidth=1.7, label="B=8  (2800 MHz)"),
+        plt.Line2D([0], [0], color="#0F766E", marker="s", linestyle="--", linewidth=1.9, markersize=6.6, markerfacecolor="white",   markeredgecolor="#0F766E", markeredgewidth=1.7, label="B=8  (2800 MHz / boost)"),
         plt.Line2D([0], [0], color="#0F172A", marker="D", linestyle="-",  linewidth=2.5, markersize=6.8, markerfacecolor="#0F172A", markeredgecolor="white", label="B=16 (2200 MHz)"),
-        plt.Line2D([0], [0], color="#0F172A", marker="D", linestyle="--", linewidth=1.9, markersize=6.6, markerfacecolor="white",   markeredgecolor="#0F172A", markeredgewidth=1.7, label="B=16 (2800 MHz)"),
+        plt.Line2D([0], [0], color="#0F172A", marker="D", linestyle="--", linewidth=1.9, markersize=6.6, markerfacecolor="white",   markeredgecolor="#0F172A", markeredgewidth=1.7, label="B=16 (2800 MHz / boost)"),
     ]
-    fig.legend(
-        handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.892),
+    ax.legend(
+        handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.145),
         ncol=3, frameon=True, fancybox=True, facecolor="#F4F2ED", edgecolor="#DDD8CE",
-        framealpha=0.98, columnspacing=1.5, handlelength=2.4, fontsize=10.2,
+        framealpha=0.98, columnspacing=1.5, handlelength=2.4, fontsize=9.8,
     )
     style_axes(ax, "Decode Speedup (b12x NVFP4 / IsoCast balanced)", right_pad=1.58)
     ax.axhline(1.0, color="#475569", linestyle=":", linewidth=1.4, zorder=2)
@@ -869,10 +848,6 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
         (r"Mistral-7B-v0.3 (32L Dense, $G=4$, $H_{\mathrm{kv}}=8$)", mistral_s3_p),
     ]
     fig, axes = plt.subplots(1, 3, figsize=(15.4, 5.8), dpi=DPI, sharey=True)
-    fig.suptitle(
-        "Cross-Architecture Paged Decode Speedup vs. Tuned FlashInfer b12x NVFP4, 2200 MHz (↑)",
-        fontsize=13.6, fontweight="bold", color="#0F172A", y=0.975,
-    )
     b_styles = [
         (1,  "#0047AB", "o", "-",  "B = 1 (bal)"),
         (8,  "#0078FF", "P", "-",  "B = 8 (bal)"),
@@ -884,7 +859,7 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
                    markeredgecolor="white", markeredgewidth=0.7, label=lbl)
         for (_, col, mk, ls, lbl) in b_styles
     ]
-    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.922),
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.51, -0.02),
                ncol=4, frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=10.0)
 
     for idx_m, (ax, (mtitle, p3)) in enumerate(zip(axes, specs)):
@@ -925,19 +900,14 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
         ax.set_xlabel("Context Length (tokens)")
         if idx_m == 0:
             ax.set_ylabel("Speedup (b12x NVFP4 / IsoCast)")
-        ax.set_ylim(0.55, 2.22)
+        ax.set_ylim(0.55, 2.28)
         ax.grid(axis="y", linestyle="--", color="#CBD5E1", alpha=0.9)
         ax.grid(axis="x", linestyle=":", color="#E2E8F0")
         ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)
 
-    fig.text(
-        0.5, 0.018,
-        "2200 MHz locked graphics clocks, 256 MiB L2 flush per CUDA-graph replay, interleaved read-only paged decode. > 1.0× means IsoCast is faster.",
-        ha="center", va="center", fontsize=9.4, color="#475569",
-    )
-    plt.tight_layout(rect=[0.01, 0.045, 0.99, 0.875])
+    plt.tight_layout(rect=[0.005, 0.07, 0.995, 0.99])
     p_mm = OUT_DIR / "multi_model_speedup.png"
-    fig.savefig(p_mm, dpi=DPI); plt.close(fig)
+    fig.savefig(p_mm, dpi=DPI, bbox_inches="tight", pad_inches=0.06); plt.close(fig)
     out.append(p_mm)
 
     # 2. Llama-3.1-8B Live 32-Layer KL Divergence (8K-128K, Log Y)
@@ -1162,14 +1132,9 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
         ]
         u_mmax = m_by_lb[(m_lens[-1], 16)]["us"]
         sp_m16 = u_mmax["fp4_mean"] / u_mmax["ic_bal"]
-        fig.text(
-            0.5, 0.015,
-            f"At 16K–{m_lens[-1]//1024}K, IsoCast balanced cuts KL {min(kl_rats):.1f}×–{max(kl_rats):.1f}× vs. NVFP4 (4o6k) and speeds up B=16 decode by {sp_m16:.2f}× vs. NVFP4; IC = IsoCast.",
-            ha="center", va="center", fontsize=9.0, color="#475569",
-        )
-        plt.tight_layout(rect=[0.01, 0.055, 0.99, 0.93], w_pad=2.0)
+        plt.tight_layout(rect=[0.005, 0.01, 0.995, 0.99], w_pad=2.0)
         p_mi = OUT_DIR / "mistral_kl_and_latency.png"
-        fig.savefig(p_mi, dpi=DPI); plt.close(fig)
+        fig.savefig(p_mi, dpi=DPI, bbox_inches="tight", pad_inches=0.06); plt.close(fig)
         out.append(p_mi)
 
     # 5. Full-Model 32-Layer End-to-End Serving Throughput (Llama-3.1-8B, 1 GPU, 2200 MHz)
@@ -1190,10 +1155,6 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
         c6 = [f"{L // 1024}K" for L in s6_lens]
 
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 6.2), dpi=DPI)
-        fig.suptitle(
-            "Llama-3.1-8B-Instruct (1 GPU, 2200 MHz): Full 32-Layer CUDA-Graph End-to-End Decode Serving (↑)",
-            fontsize=13.5, fontweight="bold", color="#0F172A", y=0.975,
-        )
 
         # Left panel: B=16 end-to-end tokens/sec (OOM walls annotated)
         m_specs = [
@@ -1203,6 +1164,7 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
             ("ic_bal",     COLORS["IsoCast-Balanced"], MARKERS["IsoCast-Balanced"], "-",  "IsoCast balanced"),
             ("ic_fast",    COLORS["IsoCast-Fast"],     MARKERS["IsoCast-Fast"],     "-",  "IsoCast fast"),
         ]
+        ic_oom_128 = by_lb6[(s6_lens[-1], 16)]["ic_bal"].get("oom", False)
         for mk, col, mrk, ls, lbl in m_specs:
             xs_ok, ys_ok = [], []
             oom_x = None
@@ -1218,27 +1180,47 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
                      markeredgecolor="white", label=lbl, zorder=5 if mk.startswith("ic_") else 4)
             if oom_x is not None:
                 oom_lbl = f"{s6_lens[oom_x]//1024}K+" if oom_x < len(s6_lens) - 1 else f"{s6_lens[oom_x]//1024}K"
-                dx_oom = -0.12 if mk == "bf16" else 0.08
-                ax1.annotate(
-                    f"{lbl}\nOOM at {oom_lbl}", xy=(xs_ok[-1] + 0.04, ys_ok[-1] - 12), xytext=(xs_ok[-1] + dx_oom, ys_ok[-1] - 155),
-                    fontsize=8.4, fontweight="bold", color=col, ha="center",
-                    arrowprops=dict(arrowstyle="->", color=col, lw=1.0),
-                )
+                if mk == "bf16":
+                    ax1.annotate(
+                        f"BF16 OOM\nat {oom_lbl}", xy=(xs_ok[-1] + 0.04, ys_ok[-1] - 10),
+                        xytext=(xs_ok[-1] - 0.14, ys_ok[-1] - 175),
+                        fontsize=8.3, fontweight="bold", color=col, ha="center",
+                        arrowprops=dict(arrowstyle="->", color=col, lw=1.0),
+                    )
+                elif mk == "fp8_th":
+                    ax1.annotate(
+                        f"FP8-TH OOM\nat {oom_lbl}", xy=(xs_ok[-1] + 0.04, ys_ok[-1] - 10),
+                        xytext=(xs_ok[-1] + 0.08, ys_ok[-1] - 175),
+                        fontsize=8.3, fontweight="bold", color=col, ha="center",
+                        arrowprops=dict(arrowstyle="->", color=col, lw=1.0),
+                    )
+                elif mk == "ic_bal":
+                    ax1.text(xs_ok[-1] + 0.09, ys_ok[-1] - 24, f"{ys_ok[-1]:.0f} tok/s",
+                             fontsize=8.6, fontweight="bold", color=col, ha="left", va="center")
+                elif mk == "ic_fast":
+                    ax1.text(xs_ok[-1] + 0.09, ys_ok[-1] + 24, f"{ys_ok[-1]:.0f} tok/s",
+                             fontsize=8.6, fontweight="bold", color=col, ha="left", va="center")
+                    ax1.annotate(
+                        f"IsoCast OOM\nat {oom_lbl}", xy=(xs_ok[-1] + 0.02, ys_ok[-1] + 18),
+                        xytext=(xs_ok[-1] + 0.25, ys_ok[-1] + 175),
+                        fontsize=8.3, fontweight="bold", color=COLORS["IsoCast-Balanced"], ha="center",
+                        arrowprops=dict(arrowstyle="->", color=COLORS["IsoCast-Balanced"], lw=1.0),
+                    )
             else:
                 y_off = 24 if mk == "ic_fast" else (-20 if mk == "ic_bal" else 0)
                 ax1.text(xs_ok[-1] + 0.08, ys_ok[-1] + y_off, f"{ys_ok[-1]:.0f} tok/s",
                          fontsize=8.8, fontweight="bold", color=col, ha="left", va="center")
 
-        ax1.set_title("End-to-End Throughput, Batch B = 16 (↑)", fontsize=11.2, fontweight="bold")
+        ax1.set_title("End-to-End Throughput, Batch B = 16 (↑)", fontsize=11.4, fontweight="bold", pad=8)
         ax1.set_xticks(x6); ax1.set_xticklabels(c6)
         ax1.set_xlim(-0.22, len(s6_lens) - 1 + 0.98)
-        ax1.set_ylim(0, 1260)
+        ax1.set_ylim(0, 1240)
         ax1.set_xlabel("Context Length (tokens)")
         ax1.set_ylabel("End-to-End Decode Throughput (tok/s)")
         ax1.grid(axis="y", linestyle="--", color="#CBD5E1")
         ax1.grid(axis="x", linestyle=":", color="#E2E8F0")
         ax1.spines["top"].set_visible(False); ax1.spines["right"].set_visible(False)
-        ax1.legend(loc="upper right", frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.1)
+        ax1.legend(loc="upper right", frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.0)
 
         # Right panel: Full-model E2E speedup over tuned b12x NVFP4 across B=1, 8, 16 + Ragged B=8
         sp_styles = [
@@ -1248,57 +1230,56 @@ def save_multi_model_charts(results_dir: Path, qwen_s3_path: Path):
             (16, "ic_fast", "#0EA5E9", "v", "--", "B = 16 (fast)"),
         ]
         ax2.axhline(1.0, color="#475569", linestyle=":", linewidth=1.35, zorder=2)
-        sp_end = []
+        sp_end_by_x = {}
+        max_sp_y = 1.75
         for b_val, pk, col, mrk, ls, lbl in sp_styles:
-            ys = [by_lb6[(L, b_val)]["nvfp4_4o6k"]["ms_step"] / by_lb6[(L, b_val)][pk]["ms_step"] for L in s6_lens]
-            ax2.plot(x6, ys, color=col, marker=mrk, linestyle=ls, linewidth=2.4, markersize=6.8,
+            xs_ok, ys_ok = [], []
+            for i, L in enumerate(s6_lens):
+                d_nv = by_lb6[(L, b_val)]["nvfp4_4o6k"]
+                d_ic = by_lb6[(L, b_val)][pk]
+                if not d_nv.get("oom") and not d_ic.get("oom"):
+                    xs_ok.append(x6[i])
+                    ys_ok.append(float(d_nv["ms_step"]) / float(d_ic["ms_step"]))
+            ax2.plot(xs_ok, ys_ok, color=col, marker=mrk, linestyle=ls, linewidth=2.4, markersize=6.8,
                      markeredgecolor="white", label=lbl, zorder=5)
-            sp_end.append((ys[-1], f"{ys[-1]:.2f}×", col))
-        sp_end.sort(key=lambda t: t[0])
-        yp = [t[0] for t in sp_end]
-        for _ in range(25):
-            for ii in range(1, len(yp)):
-                if yp[ii] - yp[ii - 1] < 0.085:
-                    mid = 0.5 * (yp[ii] + yp[ii - 1])
-                    yp[ii - 1], yp[ii] = mid - 0.0425, mid + 0.0425
-        for y_l, (y_o, txt, col) in zip(yp, sp_end):
-            if abs(y_l - y_o) > 0.015:
-                ax2.plot([x6[-1] + 0.04, x6[-1] + 0.12], [y_o, y_l], color=col, linewidth=0.9, alpha=0.65)
-            ax2.text(x6[-1] + 0.14, y_l, txt, fontsize=9.1, fontweight="bold", color=col, ha="left", va="center")
+            if ys_ok:
+                max_sp_y = max(max_sp_y, max(ys_ok))
+                sp_end_by_x.setdefault(xs_ok[-1], []).append((ys_ok[-1], f"{ys_ok[-1]:.2f}×", col))
+        for x_pos, items in sp_end_by_x.items():
+            items.sort(key=lambda t: t[0])
+            yp = [t[0] for t in items]
+            for _ in range(25):
+                for ii in range(1, len(yp)):
+                    if yp[ii] - yp[ii - 1] < 0.085:
+                        mid = 0.5 * (yp[ii] + yp[ii - 1])
+                        yp[ii - 1], yp[ii] = mid - 0.0425, mid + 0.0425
+            for y_l, (y_o, txt, col) in zip(yp, items):
+                if abs(y_l - y_o) > 0.015:
+                    ax2.plot([x_pos + 0.04, x_pos + 0.12], [y_o, y_l], color=col, linewidth=0.9, alpha=0.65)
+                ax2.text(x_pos + 0.14, y_l, txt, fontsize=9.0, fontweight="bold", color=col, ha="left", va="center")
         if rag6 is not None:
             r_b = rag6["nvfp4_4o6k"]["ms_step"] / rag6["ic_bal"]["ms_step"]
             r_f = rag6["nvfp4_4o6k"]["ms_step"] / rag6["ic_fast"]["ms_step"]
             r_bf = rag6["bf16"]["ms_step"] / rag6["ic_bal"]["ms_step"]
             ax2.text(
                 0.03, 0.96, f"Ragged B=8 E2E:\n{r_b:.2f}× bal / {r_f:.2f}× fast\n({r_bf:.2f}× vs. BF16)",
-                transform=ax2.transAxes, ha="left", va="top", fontsize=9.1, fontweight="bold", color="#005FCC",
+                transform=ax2.transAxes, ha="left", va="top", fontsize=9.0, fontweight="bold", color="#005FCC",
                 bbox=dict(boxstyle="round,pad=0.34", facecolor="#F0F7FF", edgecolor="#93C5FD", linewidth=1.0),
             )
-        ax2.set_title("Full-Model E2E Speedup vs. Tuned b12x NVFP4 (↑)", fontsize=11.2, fontweight="bold")
+        ax2.set_title("Full-Model E2E Speedup vs. Tuned b12x NVFP4 (↑)", fontsize=11.4, fontweight="bold", pad=8)
         ax2.set_xticks(x6); ax2.set_xticklabels(c6)
         ax2.set_xlim(-0.22, len(s6_lens) - 1 + 0.65)
-        ax2.set_ylim(0.88, 2.20)
+        ax2.set_ylim(0.88, max(1.82, max_sp_y + 0.14))
         ax2.set_xlabel("Context Length (tokens)")
         ax2.set_ylabel("End-to-End Throughput Ratio (IsoCast / NVFP4)")
         ax2.grid(axis="y", linestyle="--", color="#CBD5E1")
         ax2.grid(axis="x", linestyle=":", color="#E2E8F0")
         ax2.spines["top"].set_visible(False); ax2.spines["right"].set_visible(False)
-        ax2.legend(loc="upper left", bbox_to_anchor=(0.02, 0.72), frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.1)
+        ax2.legend(loc="upper left", bbox_to_anchor=(0.02, 0.70), frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE", fontsize=9.0)
 
-        floor_vals = [
-            v["ms_step"]
-            for v in s6.get("compute_only_32l", {}).values()
-            if isinstance(v, dict) and "ms_step" in v
-        ]
-        floor_str = f"{min(floor_vals):.1f}–{max(floor_vals):.1f} ms/step" if floor_vals else "10.3–10.8 ms/step"
-        fig.text(
-            0.5, 0.018,
-            f"Full 32L BF16 model inside 1 CUDA Graph (RMSNorm + QKV + RoPE + ragged KV write + attention + O-proj + SwiGLU MLP + LM head). Zero-KV floor: {floor_str}.",
-            ha="center", va="center", fontsize=8.9, color="#475569",
-        )
-        plt.tight_layout(rect=[0.01, 0.045, 0.99, 0.91], w_pad=2.0)
+        plt.tight_layout(rect=[0.005, 0.01, 0.995, 0.99], w_pad=2.0)
         p_e2e = OUT_DIR / "llama_e2e_serving_tps.png"
-        fig.savefig(p_e2e, dpi=DPI); plt.close(fig)
+        fig.savefig(p_e2e, dpi=DPI, bbox_inches="tight", pad_inches=0.06); plt.close(fig)
         out.append(p_e2e)
 
     return out

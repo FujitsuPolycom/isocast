@@ -12,9 +12,9 @@
 \rowcolor{cardbg}
 \rule{0pt}{10pt}\textbf{Batch} & \textbf{\isohead{NVFP4 Write 4o6k\\(warm / cold $\mu$s)}} & \textbf{\isohead{NVFP4 Write 4o6kv\\(warm / cold $\mu$s)}} & \textbf{\isohead{IsoCast Fused\\Append (warm / cold $\mu$s)}} & \textbf{\isohead{IsoCast Amortized\\(warm / cold $\mu$s)}} & \textbf{\isohead{Layer-Staggered\\1L Spike (ms)}} & \textbf{\isohead{32L Batched Closure:\\1-Req / All-$B$ (ms)}} \\[2pt]
 \arrayrulecolor{rulelight}\midrule[0.5pt]
-$B{=}1$ & 5.09 / 4.10 & 5.22 / 4.10 & 5.12 / 6.14 & 5.15 / 6.18 & 0.24 & 0.53 / 0.53 \\
-$B{=}8$ & 5.18 / 4.10 & 5.12 / 4.10 & 4.99 / 5.89 & 5.24 / 6.14 & 0.28 & 0.53 / 4.05 \\
-$B{=}16$ & 5.09 / 4.10 & 5.06 / 4.10 & 4.83 / 5.89 & 5.32 / 6.38 & 0.33 & 0.53 / 8.03 \\
+$B{=}1$ & 5.09 / 4.10 & 5.25 / 4.10 & 5.15 / 5.92 & 5.18 / 5.95 & 0.19 & 0.46 / 0.46 \\
+$B{=}8$ & 5.15 / 4.10 & 5.12 / 4.10 & 4.93 / 6.14 & 5.11 / 6.32 & 0.22 & 0.46 / 2.93 \\
+$B{=}16$ & 4.96 / 4.10 & 5.22 / 3.87 & 5.09 / 6.14 & 5.44 / 6.50 & 0.26 & 0.46 / 5.79 \\
 \arrayrulecolor{ink}\bottomrule[0.9pt]
 \arrayrulecolor{black}
 \end{tabularx}%

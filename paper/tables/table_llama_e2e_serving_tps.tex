@@ -15,27 +15,27 @@
 \rowcolor{cardbg}
 \rule{0pt}{10pt}\textbf{Config} & \textbf{BF16} & \textbf{FP8-TH} & \textbf{NVFP4} & \textbf{\isohead{IC\\acc}} & \textbf{\isohead{IC\\bal}} & \textbf{\isohead{IC\\fast}} & \textbf{\isohead{Bal /\\NVFP4}} & \textbf{\isohead{Bal /\\BF16}} \\[2pt]
 \arrayrulecolor{rulelight}\midrule[0.5pt]
-8K, $B{=}1$ & 11.26 / 88.8 & 11.09 / 90.1 & 10.95 / 91.3 & 11.08 / 90.3 & \textbf{11.06 / 90.4} & 11.06 / 90.4 & 0.99$\times$ & \textbf{1.02$\times$} \\
-8K, $B{=}8$ & 16.02 / 499.4 & 13.79 / 580.2 & 13.11 / 610.2 & 12.84 / 622.9 & \textbf{12.65 / 632.6} & 12.54 / 637.7 & \textbf{\textcolor{accentwarmdark}{1.04$\times$}} & \textbf{1.27$\times$} \\
-8K, $B{=}16$ & 21.27 / 752.1 & 16.64 / 961.5 & 15.14 / 1,057.2 & 14.67 / 1,091.0 & \textbf{14.29 / 1,119.3} & 14.08 / 1,136.4 & \textbf{\textcolor{accentwarmdark}{1.06$\times$}} & \textbf{1.49$\times$} \\
+8K, $B{=}1$ & 11.27 / 88.7 & 11.11 / 90.0 & 10.95 / 91.4 & 11.09 / 90.1 & \textbf{11.07 / 90.3} & 11.07 / 90.4 & 0.99$\times$ & \textbf{1.02$\times$} \\
+8K, $B{=}8$ & 16.06 / 498.2 & 13.80 / 579.6 & 13.13 / 609.5 & 12.85 / 622.5 & \textbf{12.66 / 631.8} & 12.56 / 636.9 & \textbf{\textcolor{accentwarmdark}{1.04$\times$}} & \textbf{1.27$\times$} \\
+8K, $B{=}16$ & 21.33 / 750.0 & 16.65 / 961.1 & 15.12 / 1,058.0 & 14.79 / 1,081.7 & \textbf{14.40 / 1,110.9} & 14.18 / 1,128.2 & \textbf{\textcolor{accentwarmdark}{1.05$\times$}} & \textbf{1.48$\times$} \\
 \arrayrulecolor{rulefaint}\midrule[0.35pt]
-16K, $B{=}1$ & 11.93 / 83.8 & 11.46 / 87.3 & 11.24 / 88.9 & 11.22 / 89.1 & \textbf{11.18 / 89.4} & 11.17 / 89.6 & \textbf{\textcolor{accentwarmdark}{1.01$\times$}} & \textbf{1.07$\times$} \\
-16K, $B{=}8$ & 21.25 / 376.4 & 16.48 / 485.4 & 15.02 / 532.7 & 13.83 / 578.5 & \textbf{13.56 / 590.1} & 13.41 / 596.4 & \textbf{\textcolor{accentwarmdark}{1.11$\times$}} & \textbf{1.57$\times$} \\
-16K, $B{=}16$ & 31.64 / 505.7 & 22.02 / 726.7 & 18.86 / 848.6 & 16.88 / 948.0 & \textbf{16.23 / 986.0} & 15.84 / 1,009.9 & \textbf{\textcolor{accentwarmdark}{1.16$\times$}} & \textbf{1.95$\times$} \\
+16K, $B{=}1$ & 11.93 / 83.8 & 11.48 / 87.1 & 11.25 / 88.9 & 11.20 / 89.3 & \textbf{11.17 / 89.5} & 11.16 / 89.6 & \textbf{\textcolor{accentwarmdark}{1.01$\times$}} & \textbf{1.07$\times$} \\
+16K, $B{=}8$ & 21.38 / 374.1 & 16.51 / 484.4 & 15.03 / 532.4 & 13.87 / 576.7 & \textbf{13.59 / 588.8} & 13.45 / 594.8 & \textbf{\textcolor{accentwarmdark}{1.11$\times$}} & \textbf{1.57$\times$} \\
+16K, $B{=}16$ & 31.72 / 504.4 & 22.12 / 723.3 & 18.87 / 848.1 & 16.89 / 947.0 & \textbf{16.23 / 985.5} & 15.84 / 1,009.9 & \textbf{\textcolor{accentwarmdark}{1.16$\times$}} & \textbf{1.95$\times$} \\
 \arrayrulecolor{rulefaint}\midrule[0.35pt]
-32K, $B{=}1$ & 13.24 / 75.6 & 12.21 / 81.9 & 11.76 / 85.1 & 11.45 / 87.3 & \textbf{11.39 / 87.8} & 11.36 / 88.0 & \textbf{\textcolor{accentwarmdark}{1.03$\times$}} & \textbf{1.16$\times$} \\
-32K, $B{=}8$ & 31.67 / 252.6 & 21.91 / 365.1 & 18.73 / 427.0 & 15.63 / 511.7 & \textbf{15.22 / 525.5} & 15.04 / 532.1 & \textbf{\textcolor{accentwarmdark}{1.23$\times$}} & \textbf{2.08$\times$} \\
-32K, $B{=}16$ & 52.44 / 305.1 & 32.82 / 487.6 & 25.82 / 619.7 & 20.43 / 783.0 & \textbf{19.32 / 828.2} & 18.79 / 851.6 & \textbf{\textcolor{accentwarmdark}{1.34$\times$}} & \textbf{2.71$\times$} \\
+32K, $B{=}1$ & 13.26 / 75.4 & 12.23 / 81.8 & 11.77 / 85.0 & 11.43 / 87.5 & \textbf{11.37 / 88.0} & 11.34 / 88.2 & \textbf{\textcolor{accentwarmdark}{1.04$\times$}} & \textbf{1.17$\times$} \\
+32K, $B{=}8$ & 31.74 / 252.0 & 22.01 / 363.4 & 18.75 / 426.8 & 15.62 / 512.0 & \textbf{15.22 / 525.6} & 15.03 / 532.2 & \textbf{\textcolor{accentwarmdark}{1.23$\times$}} & \textbf{2.09$\times$} \\
+32K, $B{=}16$ & 52.56 / 304.4 & 33.01 / 484.7 & 25.82 / 619.6 & 20.57 / 777.8 & \textbf{19.41 / 824.3} & 18.85 / 848.7 & \textbf{\textcolor{accentwarmdark}{1.33$\times$}} & \textbf{2.71$\times$} \\
 \arrayrulecolor{rulefaint}\midrule[0.35pt]
-64K, $B{=}1$ & 15.85 / 63.1 & 13.51 / 74.0 & 12.64 / 79.1 & 11.97 / 83.6 & \textbf{11.84 / 84.5} & 11.77 / 85.0 & \textbf{\textcolor{accentwarmdark}{1.07$\times$}} & \textbf{1.34$\times$} \\
-64K, $B{=}8$ & 52.46 / 152.5 & 32.77 / 244.1 & 25.69 / 311.4 & 18.88 / 423.6 & \textbf{18.19 / 439.9} & 17.84 / 448.4 & \textbf{\textcolor{accentwarmdark}{1.41$\times$}} & \textbf{2.88$\times$} \\
-64K, $B{=}16$ & \textcolor{muted}{OOM} & 54.50 / 293.6 & 40.32 / 396.8 & 27.88 / 574.0 & \textbf{26.43 / 605.3} & 25.50 / 627.4 & \textbf{\textcolor{accentwarmdark}{1.53$\times$}} & --- \\
+64K, $B{=}1$ & 15.87 / 63.0 & 13.53 / 73.9 & 12.66 / 79.0 & 11.94 / 83.7 & \textbf{11.81 / 84.7} & 11.75 / 85.1 & \textbf{\textcolor{accentwarmdark}{1.07$\times$}} & \textbf{1.34$\times$} \\
+64K, $B{=}8$ & 52.61 / 152.1 & 33.19 / 241.0 & 25.68 / 311.5 & 18.89 / 423.4 & \textbf{18.13 / 441.2} & 17.77 / 450.3 & \textbf{\textcolor{accentwarmdark}{1.42$\times$}} & \textbf{2.90$\times$} \\
+64K, $B{=}16$ & \textcolor{muted}{OOM} & 54.72 / 292.4 & 39.73 / 402.8 & 27.03 / 592.0 & \textbf{25.55 / 626.3} & 24.65 / 649.0 & \textbf{\textcolor{accentwarmdark}{1.55$\times$}} & --- \\
 \arrayrulecolor{rulefaint}\midrule[0.35pt]
-128K, $B{=}1$ & 21.12 / 47.3 & 16.21 / 61.7 & 14.41 / 69.4 & 12.90 / 77.5 & \textbf{12.69 / 78.8} & 12.59 / 79.5 & \textbf{\textcolor{accentwarmdark}{1.14$\times$}} & \textbf{1.66$\times$} \\
-128K, $B{=}8$ & \textcolor{muted}{OOM} & 54.64 / 146.4 & 39.60 / 202.0 & 26.21 / 305.3 & \textbf{24.66 / 324.4} & 23.77 / 336.5 & \textbf{\textcolor{accentwarmdark}{1.61$\times$}} & --- \\
-128K, $B{=}16$ & \textcolor{muted}{OOM} & \textcolor{muted}{OOM} & 80.23 / 199.4 & 45.36 / 352.7 & \textbf{41.19 / 388.4} & 39.08 / 409.4 & \textbf{\textcolor{accentwarmdark}{1.95$\times$}} & --- \\
+128K, $B{=}1$ & 21.16 / 47.3 & 16.22 / 61.6 & 14.42 / 69.3 & 12.91 / 77.5 & \textbf{12.69 / 78.8} & 12.59 / 79.4 & \textbf{\textcolor{accentwarmdark}{1.14$\times$}} & \textbf{1.67$\times$} \\
+128K, $B{=}8$ & \textcolor{muted}{OOM} & 55.11 / 145.2 & 39.44 / 202.9 & 25.70 / 311.3 & \textbf{24.09 / 332.1} & 23.21 / 344.7 & \textbf{\textcolor{accentwarmdark}{1.64$\times$}} & --- \\
+128K, $B{=}16$ & \textcolor{muted}{OOM} & \textcolor{muted}{OOM} & 75.27 / 212.6 & 43.71 / 366.1 & \textbf{39.56 / 404.5} & 37.52 / 426.5 & \textbf{\textcolor{accentwarmdark}{1.90$\times$}} & --- \\
 \arrayrulecolor{rulelight}\midrule[0.5pt]
-\rowcolor{rowwash}Ragged $B{=}8$ & 49.53 / 161.5 & 31.12 / 257.0 & 25.89 / 309.0 & 19.07 / 419.6 & \textbf{18.41 / 434.5} & 18.10 / 441.9 & \textbf{\textcolor{accentwarmdark}{1.41$\times$}} & \textbf{2.69$\times$} \\
+\rowcolor{rowwash}Ragged $B{=}8$ & 49.58 / 161.3 & 31.23 / 256.2 & 25.90 / 308.8 & 18.92 / 422.8 & \textbf{18.15 / 440.7} & 17.78 / 449.8 & \textbf{\textcolor{accentwarmdark}{1.43$\times$}} & \textbf{2.73$\times$} \\
 \arrayrulecolor{ink}\bottomrule[0.9pt]
 \arrayrulecolor{black}
 \end{tabularx}%

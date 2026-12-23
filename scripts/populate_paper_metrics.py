@@ -1015,7 +1015,7 @@ def tex_table_multi_model_summary(models: list[tuple[str, int, dict[str, Any]]])
         r"\textbf{\isohead{KL ($\times 10^{-3}$):\\IC bal / FP8 /\\NVFP4 / MW-4k$^*$}} & "
         r"\textbf{\isohead{Top-1\\(\%)}} & "
         r"\textbf{\isohead{NIAH Recall\\(IC / NVFP4)}} & "
-        r"\textbf{\isohead{Max Speedup\\($B{=}16$, bal / fast)}} & "
+        r"\textbf{\isohead{Max-$L$ Speedup\\($B{=}16$, bal / fast)}} & "
         r"\textbf{\isohead{Ragged $B{=}8$\\(bal / fast)}} & "
         r"\textbf{\isohead{KV Comp.\\vs.\ BF16}}"
     )

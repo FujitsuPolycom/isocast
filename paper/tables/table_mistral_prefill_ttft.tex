@@ -12,23 +12,23 @@
 \rowcolor{cardbg}
 \rule{0pt}{10pt}\textbf{Context} & \textbf{Method} & \textbf{\isohead{TTFT\\(ms)}} & \textbf{\isohead{KV Pack\\Overhead (ms)}} & \textbf{\isohead{TTFT vs.\\BF16}} & \textbf{\isohead{Peak\\(GiB)}} & \textbf{\isohead{Steady KV +\\Workspace (GiB)}} \\[2pt]
 \arrayrulecolor{rulelight}\midrule[0.5pt]
-\textbf{8K} & BF16 & 474.7 & 0.0 & 1.000$\times$ & 16.26 & 1.250 \\
- & FP8-TH & 474.8 & 1.5 & 1.000$\times$ & 15.77 & 0.766 \\
- & NVFP4 (4o6k) & 473.3 & 0.6 & 0.997$\times$ & 15.54 & 0.283 \\
- & NVFP4 (4o6kv) & 472.8 & 0.6 & 0.996$\times$ & 15.54 & 0.283 \\
-\rowcolor{rowwash} & \textbf{IsoCast} & 482.3 & 11.4 & 1.016$\times$ & 15.72 & 0.452 \\
+\textbf{8K} & BF16 & 468.2 & 0.0 & 1.000$\times$ & 16.26 & 1.250 \\
+ & FP8-TH & 469.7 & 1.5 & 1.003$\times$ & 15.77 & 0.766 \\
+ & NVFP4 (4o6k) & 468.9 & 0.6 & 1.001$\times$ & 15.54 & 0.283 \\
+ & NVFP4 (4o6kv) & 468.1 & 0.6 & 1.000$\times$ & 15.54 & 0.283 \\
+\rowcolor{rowwash} & \textbf{IsoCast} & 477.0 & 10.4 & 1.019$\times$ & 15.72 & 0.452 \\
 \arrayrulecolor{rulefaint}\midrule[0.35pt]
-\textbf{16K} & BF16 & 1,157.6 & 0.0 & 1.000$\times$ & 19.02 & 2.250 \\
- & FP8-TH & 1,158.3 & 3.1 & 1.001$\times$ & 18.05 & 1.281 \\
- & NVFP4 (4o6k) & 1,155.3 & 1.1 & 0.998$\times$ & 17.58 & 0.564 \\
- & NVFP4 (4o6kv) & 1,155.3 & 1.1 & 0.998$\times$ & 17.58 & 0.564 \\
-\rowcolor{rowwash} & \textbf{IsoCast} & 1,169.8 & 18.0 & 1.011$\times$ & 17.76 & 0.746 \\
+\textbf{16K} & BF16 & 1,145.3 & 0.0 & 1.000$\times$ & 19.02 & 2.250 \\
+ & FP8-TH & 1,147.8 & 3.1 & 1.002$\times$ & 18.05 & 1.281 \\
+ & NVFP4 (4o6k) & 1,145.8 & 1.1 & 1.001$\times$ & 17.58 & 0.564 \\
+ & NVFP4 (4o6kv) & 1,145.2 & 1.1 & 1.000$\times$ & 17.58 & 0.564 \\
+\rowcolor{rowwash} & \textbf{IsoCast} & 1,158.7 & 16.9 & 1.012$\times$ & 17.76 & 0.746 \\
 \arrayrulecolor{rulefaint}\midrule[0.35pt]
-\textbf{32K} & BF16 & 2,878.5 & 0.0 & 1.000$\times$ & 24.53 & 4.250 \\
- & FP8-TH & 2,886.9 & 6.3 & 1.003$\times$ & 22.60 & 2.312 \\
- & NVFP4 (4o6k) & 2,884.3 & 2.8 & 1.002$\times$ & 21.66 & 1.126 \\
- & NVFP4 (4o6kv) & 2,884.2 & 2.8 & 1.002$\times$ & 21.66 & 1.126 \\
-\rowcolor{rowwash} & \textbf{IsoCast} & 2,912.8 & 34.8 & 1.012$\times$ & 21.88 & 1.334 \\
+\textbf{32K} & BF16 & 2,857.8 & 0.0 & 1.000$\times$ & 24.53 & 4.250 \\
+ & FP8-TH & 2,864.8 & 6.2 & 1.002$\times$ & 22.60 & 2.312 \\
+ & NVFP4 (4o6k) & 2,858.1 & 2.8 & 1.000$\times$ & 21.66 & 1.126 \\
+ & NVFP4 (4o6kv) & 2,857.6 & 2.8 & 1.000$\times$ & 21.66 & 1.126 \\
+\rowcolor{rowwash} & \textbf{IsoCast} & 2,883.4 & 28.3 & 1.009$\times$ & 21.88 & 1.334 \\
 \arrayrulecolor{ink}\bottomrule[0.9pt]
 \arrayrulecolor{black}
 \end{tabularx}%
