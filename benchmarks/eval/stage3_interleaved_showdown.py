@@ -51,7 +51,7 @@ from b12x.attention.paged_decode._tuning import (
 from b12x.preparation import PreparationSession, PreparedCall
 
 import isometric_cascade_attn as ica
-import cuda_isocast_kernels as cik
+import isocast_cutedsl as cik
 
 LENGTHS = [8192, 16384, 32768, 65536, 131072, 262144]
 BATCHES = [1, 8, 16]

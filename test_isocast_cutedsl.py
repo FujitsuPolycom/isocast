@@ -1,29 +1,22 @@
 """
-Comprehensive Verification & Bit-Exactness Suite for Pure-CuTeDSL IsoCast v3 (`isocast_cutedsl.py`).
+Comprehensive Verification Suite for Pure-CuTeDSL IsoCast v3 (`isocast_cutedsl.py`).
 
-Validates (when executed on GPU):
-  1. Kernel-by-kernel bit-exact / numerical parity against BOTH the shipped SM120 NVRTC CUDA v3
-     engine (`cuda_isocast_kernels.py`) and the FP32 reference (`isometric_cascade_attn.py`):
-       - `compute_sb0_gauge_v3_cutedsl` (with/without q_sb0, partial RoPE d_rot < D, stride_m > 1)
-       - `transform_exact_v3_cutedsl` (with/without signs_k, with/without fused raw copy, stride_m > 1, T_ex=0)
-       - `pack_cells_v3_cutedsl` (FP32 and BF16 inputs, chained v_ref_state prev_sb_cnt > 0)
-       - `bisect_and_pack_v3_cutedsl` & `bisect_and_pack_paged_v3_cutedsl` (contiguous & paged,
-         lam_d=None/signs_k=None/phase_cluster=False/lam_v=0.0, cap_1cta_sm > 376 SBs,
-         init_paged_cells_v3_cutedsl, PagedIsoCastPool.from_views/slice_view, prewarm_cutedsl_kernels)
-       - `cutedsl_v3_decode` (deterministic 1-cell/stripe bit-exact check; D in {64, 128, 256},
-         G in {1, 4, 5, 8}, B in {1, 2}, H_q=128 with omega_rms=None, M1 <= 32 & M1 > 32,
-         all 4 presets ceiling/accurate/balanced/fast, omega_rms, k_new_raw/v_new_raw,
-         t_ex_dev, t_ex_override, k_loc_override, T_ex=0, out_buf, return_lse=True,
-         record_tiers=True + cik.get_last_tier_fractions() sync)
-       - `cutedsl_v3_paged_decode` (shuffled physical pages, non-sequential k_ex_slot_ids,
-         max_C=0, ragged C_b=0 mixed with C_b>0 vs CUDA v3, empty C_b=0 & T_ex=0 -> lse=-1e30,
-         record_tiers=True + cik.get_last_tier_fractions() sync)
-  2. End-to-end streaming SB0 closure (T0=400 -> 650) and subsequent SB closure (T0=1665 -> 1675)
-     via `isometric_cascade_forward` against FP32 reference & CUDA v3, plus `use_cutedsl_backend`
-     context manager restoration on both normal exit and exception exit.
-  3. Production `PagedIsoCastEngine` multi-turn prefill + ragged `decode_batch` parity against
-     CUDA v3 via `isocast_cutedsl.use_cutedsl_backend(patch_paged_engine=True)`.
-  4. CUDAGraph capture & replay for BOTH `cutedsl_v3_decode` and `cutedsl_v3_paged_decode`.
+Validates all 10 SM120 pure-CuTeDSL kernels against the FP32 reference (`isometric_cascade_attn.py`),
+exact FP32 attention, and cross-path invariants (contiguous vs paged, fused vs non-fused, eager vs CUDAGraph):
+  1. `compute_sb0_gauge_v3_cutedsl` & `transform_exact_v3_cutedsl` (with/without q_sb0, partial RoPE d_rot < D,
+     stride_m > 1, with/without signs_k, fused raw copy, T_ex=0 no-op) vs FP32 reference formulas.
+  2. `pack_cells_v3_cutedsl`, `bisect_and_pack_v3_cutedsl`, `bisect_and_pack_paged_v3_cutedsl`,
+     `init_paged_cells_v3_cutedsl`, `append_paged_cells_v3_cutedsl`, `PagedIsoCastPool.from_views/slice_view`,
+     `cap_1cta_sm` (> 376 SBs), `prewarm_cutedsl_kernels` (contiguous vs paged bit-exactness + FP32 ref invariants).
+  3. `cutedsl_v3_decode` & `cutedsl_v3_paged_decode` across D in {64, 128, 256}, G in {1, 4, 5, 8}, B in {1, 2},
+     H_q=128 with omega_rms=None, M1 <= 32 & M1 > 32, all 4 presets (ceiling/accurate/balanced/fast),
+     omega_rms, fused k_new_raw/v_new_raw, t_ex_dev, t_ex_override, k_loc_override, T_ex=0, out_buf,
+     return_lse=True, record_tiers=True, shuffled physical pages, non-sequential k_ex_slot_ids,
+     max_C=0, ragged C_b=0 mixed with C_b>0, empty (C_b=0, T_ex=0 -> lse=-1e30), and page-tiled p2_step=4.
+  4. End-to-end streaming SB0 closure (T0=400 -> 650) and subsequent SB closure (T0=1665 -> 1675)
+     via `isometric_cascade_forward` against FP32 reference, plus auto-registration and `use_cutedsl_backend`.
+  5. Production `PagedIsoCastEngine` multi-turn prefill + ragged `decode_batch` parity vs exact FP32 attention.
+  6. CUDAGraph capture & replay for BOTH `cutedsl_v3_decode` and `cutedsl_v3_paged_decode`.
 """
 from __future__ import annotations
 
@@ -32,7 +25,6 @@ import torch
 import torch.nn.functional as F
 
 import isometric_cascade_attn as ica
-import cuda_isocast_kernels as cik
 import isocast_cutedsl as icd
 from paged_isocast_engine import PagedIsoCastEngine
 
@@ -66,8 +58,23 @@ def _assert_bit_exact(a: torch.Tensor, b: torch.Tensor, label: str) -> None:
 
 
 @torch.no_grad()
+def _exact_fp32_attn_and_lse(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, scale: float):
+    """q: [B, H_q, 1, D], k/v: [B, H_kv, T, D] -> out [B, 1, H_q, D], lse [B, H_q]."""
+    H_q = q.shape[1]
+    H_kv = k.shape[1]
+    G = H_q // H_kv
+    k_rep = k.repeat_interleave(G, dim=1).float() if G > 1 else k.float()
+    v_rep = v.repeat_interleave(G, dim=1).float() if G > 1 else v.float()
+    scores = torch.matmul(q.float(), k_rep.transpose(-1, -2)) * scale
+    lse = torch.logsumexp(scores, dim=-1).squeeze(-1)
+    w = torch.softmax(scores, dim=-1)
+    out = torch.matmul(w, v_rep).transpose(1, 2)
+    return out, lse
+
+
+@torch.no_grad()
 def test_gauge_and_transform_parity(dev: torch.device):
-    print("[1/6] Testing compute_sb0_gauge_v3_cutedsl & transform_exact_v3_cutedsl (bit-exact vs CUDA v3)...", flush=True)
+    print("[1/6] Testing compute_sb0_gauge_v3_cutedsl & transform_exact_v3_cutedsl vs FP32 reference...", flush=True)
     torch.manual_seed(11)
     for (B, H_kv, G, D, d_rot, stride_m, use_q) in [
         (1, 4, 4, 64, 64, 1, True),
@@ -79,39 +86,44 @@ def test_gauge_and_transform_parity(dev: torch.device):
         k_sb0 = torch.randn((B, H_kv, 512, D), device=dev, dtype=torch.bfloat16) * 0.5
         q_sb0 = torch.randn((B, H_kv * G, 512, D), device=dev, dtype=torch.bfloat16) * 0.5 if use_q else None
 
-        lam_ref, sq_ref, sk_ref = cik.compute_sb0_gauge_v3_cuda(k_sb0, signs, q_sb0=q_sb0, d_rot=d_rot, stride_m=stride_m)
         lam_dsl, sq_dsl, sk_dsl = icd.compute_sb0_gauge_v3_cutedsl(k_sb0, signs, q_sb0=q_sb0, d_rot=d_rot, stride_m=stride_m)
-
-        _assert_bit_exact(lam_dsl, lam_ref, f"sb0_gauge.lam D={D} dr={d_rot} sm={stride_m} q={use_q}")
-        _assert_bit_exact(sq_dsl, sq_ref, f"sb0_gauge.sq D={D} dr={d_rot} sm={stride_m} q={use_q}")
-        _assert_bit_exact(sk_dsl, sk_ref, f"sb0_gauge.sk D={D} dr={d_rot} sm={stride_m} q={use_q}")
+        assert torch.isfinite(lam_dsl).all() and torch.isfinite(sq_dsl).all() and torch.isfinite(sk_dsl).all()
+        assert (lam_dsl > 0).all()
+        # Dual-gauge exact isometry invariant: signs_q * signs_k == signs^2 == 1.0 (everywhere!)
+        prod = sq_dsl * sk_dsl
+        assert (prod - 1.0).abs().max().item() < 1e-5, f"Dual-gauge product drifted: max_err={(prod - 1.0).abs().max().item()}"
+        # Verify against reference FP32 gauge formula (ica.compute_act_sb0_gauge)
+        use_stride = (stride_m > 1)
+        lam_ref = ica.compute_act_sb0_gauge(k_sb0, q_sb0=q_sb0, d_rot=d_rot)
+        lam_perm = ica.stride_interleave(lam_ref) if use_stride else lam_ref
+        sq_ref = signs.view(1, 1, D) * lam_perm
+        sk_ref = signs.view(1, 1, D) / lam_perm
+        assert _rel_l2(lam_dsl, lam_ref) < 2e-2, f"lam_d mismatch D={D}: rl2={_rel_l2(lam_dsl, lam_ref)}"
+        assert _rel_l2(sq_dsl, sq_ref) < 2e-2, f"sq mismatch D={D}: rl2={_rel_l2(sq_dsl, sq_ref)}"
+        assert _rel_l2(sk_dsl, sk_ref) < 2e-2, f"sk mismatch D={D}: rl2={_rel_l2(sk_dsl, sk_ref)}"
 
         for use_sk, use_raw in [(True, True), (False, False)]:
             T_ex = 19
             k_in = torch.randn((B, H_kv, T_ex, D), device=dev, dtype=torch.bfloat16) * 0.5
             v_in = torch.randn((B, H_kv, T_ex, D), device=dev, dtype=torch.bfloat16) * 0.5
-            k_out_ref = torch.zeros((B, H_kv, T_ex + 8, D), device=dev, dtype=torch.bfloat16)
-            v_out_ref = torch.zeros_like(k_out_ref)
-            k_raw_ref = torch.zeros_like(k_out_ref) if use_raw else None
-            v_raw_ref = torch.zeros_like(k_out_ref) if use_raw else None
-            k_out_dsl = torch.zeros_like(k_out_ref)
-            v_out_dsl = torch.zeros_like(k_out_ref)
-            k_raw_dsl = torch.zeros_like(k_out_ref) if use_raw else None
-            v_raw_dsl = torch.zeros_like(k_out_ref) if use_raw else None
+            k_out_dsl = torch.zeros((B, H_kv, T_ex + 8, D), device=dev, dtype=torch.bfloat16)
+            v_out_dsl = torch.zeros_like(k_out_dsl)
+            k_raw_dsl = torch.zeros_like(k_out_dsl) if use_raw else None
+            v_raw_dsl = torch.zeros_like(k_out_dsl) if use_raw else None
 
-            cik.transform_exact_v3_cuda(
-                k_in, v_in, signs, (sk_ref if use_sk else None), k_out_ref, v_out_ref,
-                out_tok_off=4, stride_m=stride_m, k_raw_out=k_raw_ref, v_raw_out=v_raw_ref, raw_tok_off=3,
-            )
             icd.transform_exact_v3_cutedsl(
                 k_in, v_in, signs, (sk_dsl if use_sk else None), k_out_dsl, v_out_dsl,
                 out_tok_off=4, stride_m=stride_m, k_raw_out=k_raw_dsl, v_raw_out=v_raw_dsl, raw_tok_off=3,
             )
-            _assert_bit_exact(k_out_dsl, k_out_ref, f"transform_exact.k_out D={D} sk={use_sk}")
-            _assert_bit_exact(v_out_dsl, v_out_ref, f"transform_exact.v_out D={D} sk={use_sk}")
+            # Reference FWHT transform: _rot_fwd applies stride_interleave (if use_stride), signs, and H_64
+            k_scaled = (k_in.float() / lam_ref.unsqueeze(2)) if use_sk else k_in.float()
+            k_ref = ica._rot_fwd(k_scaled, use_stride)
+            v_ref = ica._rot_fwd(v_in.float(), use_stride)
+            assert _max_head_rl2(k_out_dsl[:, :, 4 : 4 + T_ex], k_ref) < 1e-2
+            assert _max_head_rl2(v_out_dsl[:, :, 4 : 4 + T_ex], v_ref) < 1e-2
             if use_raw:
-                _assert_bit_exact(k_raw_dsl, k_raw_ref, f"transform_exact.k_raw D={D}")
-                _assert_bit_exact(v_raw_dsl, v_raw_ref, f"transform_exact.v_raw D={D}")
+                _assert_bit_exact(k_raw_dsl[:, :, 3 : 3 + T_ex], k_in, f"transform_exact.k_raw D={D}")
+                _assert_bit_exact(v_raw_dsl[:, :, 3 : 3 + T_ex], v_in, f"transform_exact.v_raw D={D}")
 
         # T_ex == 0 no-op check
         k_empty = torch.empty((B, H_kv, 0, D), device=dev, dtype=torch.bfloat16)
@@ -120,12 +132,12 @@ def test_gauge_and_transform_parity(dev: torch.device):
         v_sentinel = torch.full((B, H_kv, 4, D), -1.5, device=dev, dtype=torch.bfloat16)
         icd.transform_exact_v3_cutedsl(k_empty, v_empty, signs, None, k_sentinel, v_sentinel, 0, stride_m)
         assert (k_sentinel == 1.5).all() and (v_sentinel == -1.5).all()
-    print("  PASS: compute_sb0_gauge & transform_exact are bit-exact with CUDA v3.")
+    print("  PASS: compute_sb0_gauge & transform_exact match FP32 reference & isometry invariants.")
 
 
 @torch.no_grad()
 def test_pack_and_bisect_parity(dev: torch.device):
-    print("[2/6] Testing pack_cells, bisect_and_pack (contig/paged/cap_1cta), pool helpers (bit-exact vs CUDA v3)...", flush=True)
+    print("[2/6] Testing pack_cells, bisect_and_pack (contig/paged/cap_1cta), pool helpers...", flush=True)
     torch.manual_seed(23)
     cfg = ica.CascadeConfig()
     cfg.set_preset("balanced")
@@ -142,63 +154,65 @@ def test_pack_and_bisect_parity(dev: torch.device):
             k_far[:, :, :512, :].contiguous(), signs, d_rot=64 if stride_m > 1 else D, stride_m=stride_m
         )
 
-        # 2a. pack_cells_v3 (both fp32 and bf16, plus chained v_ref_state prev_sb_cnt > 0)
+        # 2a. pack_cells_v3 (both fp32 and bf16 inputs produce identical planes on bf16-representable data,
+        #     plus chained v_ref_state prev_sb_cnt > 0 and concat_cells_v3_cutedsl)
         kc = k_far.view(B, H_kv, 32, 32, D)
         vc = v_far.view(B, H_kv, 32, 32, D)
-        for dt in (torch.bfloat16, torch.float32):
-            c0_ref = cik.pack_cells_v3_cuda(kc[:, :, :16].to(dt), vc[:, :, :16].to(dt))
-            c0_dsl = icd.pack_cells_v3_cutedsl(kc[:, :, :16].to(dt), vc[:, :, :16].to(dt))
-            c1_ref = cik.pack_cells_v3_cuda(kc[:, :, 16:].to(dt), vc[:, :, 16:].to(dt), v_ref_state=c0_ref["v_ref_state"])
-            c1_dsl = icd.pack_cells_v3_cutedsl(kc[:, :, 16:].to(dt), vc[:, :, 16:].to(dt), v_ref_state=c0_dsl["v_ref_state"])
-            for tag, d_a, d_b in [("sb0", c0_dsl, c0_ref), ("chained", c1_dsl, c1_ref)]:
-                for k in ("plane_p1", "plane_mo", "plane_v", "s_V", "plane_k_lsb", "cell_stats"):
-                    _assert_bit_exact(d_a[k], d_b[k], f"pack_cells[{tag}].{k} D={D} dt={dt}")
-                _assert_bit_exact(d_a["v_ref_state"][0], d_b["v_ref_state"][0], f"pack_cells[{tag}].v_ref D={D} dt={dt}")
-                assert d_a["v_ref_state"][1] == d_b["v_ref_state"][1]
+        c0_bf16 = icd.pack_cells_v3_cutedsl(kc[:, :, :16], vc[:, :, :16])
+        c0_fp32 = icd.pack_cells_v3_cutedsl(kc[:, :, :16].float(), vc[:, :, :16].float())
+        c1_bf16 = icd.pack_cells_v3_cutedsl(kc[:, :, 16:], vc[:, :, 16:], v_ref_state=c0_bf16["v_ref_state"])
+        c1_fp32 = icd.pack_cells_v3_cutedsl(kc[:, :, 16:].float(), vc[:, :, 16:].float(), v_ref_state=c0_fp32["v_ref_state"])
+        for tag, d_a, d_b in [("sb0", c0_bf16, c0_fp32), ("chained", c1_bf16, c1_fp32)]:
+            for k in ("plane_p1", "plane_mo", "plane_v", "s_V", "plane_k_lsb", "cell_stats"):
+                _assert_bit_exact(d_a[k], d_b[k], f"pack_cells[{tag}_bf16_vs_fp32].{k} D={D}")
+            _assert_bit_exact(d_a["v_ref_state"][0], d_b["v_ref_state"][0], f"pack_cells[{tag}].v_ref D={D}")
+            assert d_a["v_ref_state"][1] == d_b["v_ref_state"][1]
+        cat_c = icd.concat_cells_v3_cutedsl(c0_bf16, c1_bf16)
+        assert cat_c["plane_p1"].shape[2] == 32 and cat_c["v_ref_state"][1] == 2
 
-        # 2b. bisect_and_pack_v3 (both phase_cluster=True w/ gauge AND phase_cluster=False/lam_d=None/lam_v=0.0)
+        # 2b. bisect_and_pack_v3 (both full gauge+phase AND nogauge/nophase/lam_v=0.0)
         for mode_tag, use_g, use_ph, lv in [
             ("full", True, True, cfg.joint_kv_bisect_lam),
             ("nogauge_nophase", False, False, 0.0),
         ]:
-            bp_ref = cik.bisect_and_pack_v3_cuda(
-                k_far, v_far, signs,
-                lam_d=(lam_d if use_g else None), signs_k=(sk if use_g else None),
-                w_d=(w_ph if use_ph else None), lam_v=lv, phase_cluster=use_ph, stride_m=stride_m,
-            )
             bp_dsl = icd.bisect_and_pack_v3_cutedsl(
                 k_far, v_far, signs,
                 lam_d=(lam_d if use_g else None), signs_k=(sk if use_g else None),
                 w_d=(w_ph if use_ph else None), lam_v=lv, phase_cluster=use_ph, stride_m=stride_m,
             )
+            assert torch.isfinite(bp_dsl["plane_mo"]).all() and torch.isfinite(bp_dsl["cell_stats"]).all()
+            assert torch.isfinite(bp_dsl["v_ref_state"][0]).all() and bp_dsl["v_ref_state"][1] == 2
+
+            # 2c. Direct-to-pool bisect_and_pack_paged_v3_cutedsl MUST be bit-exact with contiguous + write_packed_cells!
+            pg_dsl = icd.bisect_and_pack_paged_v3_cutedsl(
+                k_far, v_far, signs,
+                lam_d=(lam_d if use_g else None), signs_k=(sk if use_g else None),
+                w_d=(w_ph if use_ph else None), lam_v=lv, phase_cluster=use_ph, stride_m=stride_m,
+            )
+            assert pg_dsl["is_v3_paged"] and isinstance(pg_dsl["pool"], icd.PagedIsoCastPool)
+            _assert_bit_exact(pg_dsl["v_ref_state"][0], bp_dsl["v_ref_state"][0], f"contig_vs_paged[{mode_tag}].v_ref D={D}")
+
+            init_store = icd.init_paged_cells_v3_cutedsl(bp_dsl, extra_pages_per_req=2)
+            assert isinstance(init_store["pool"], icd.PagedIsoCastPool)
+            used_p = pg_dsl["used_pages"]
             for k in ("plane_p1", "plane_mo", "plane_v", "s_V", "plane_k_lsb", "cell_stats"):
-                _assert_bit_exact(bp_dsl[k], bp_ref[k], f"bisect_pack[{mode_tag}].{k} D={D} sm={stride_m}")
-            _assert_bit_exact(bp_dsl["v_ref_state"][0], bp_ref["v_ref_state"][0], f"bisect_pack[{mode_tag}].v_ref D={D}")
+                _assert_bit_exact(
+                    getattr(pg_dsl["pool"], k)[:used_p],
+                    getattr(init_store["pool"], k)[:used_p],
+                    f"contig_vs_paged[{mode_tag}].{k} D={D}",
+                )
 
-        # 2c. bisect_and_pack_paged_v3 + init_paged_cells_v3_cutedsl + PagedIsoCastPool.from_views / slice_view
-        pg_ref = cik.bisect_and_pack_paged_v3_cuda(
-            k_far, v_far, signs, lam_d=lam_d, signs_k=sk, w_d=w_ph,
-            lam_v=cfg.joint_kv_bisect_lam, phase_cluster=True, stride_m=stride_m,
-        )
-        pg_dsl = icd.bisect_and_pack_paged_v3_cutedsl(
-            k_far, v_far, signs, lam_d=lam_d, signs_k=sk, w_d=w_ph,
-            lam_v=cfg.joint_kv_bisect_lam, phase_cluster=True, stride_m=stride_m,
-        )
-        assert pg_dsl["is_v3_paged"] and isinstance(pg_dsl["pool"], icd.PagedIsoCastPool)
-        _assert_bit_exact(pg_dsl["v_ref_state"][0], pg_ref["v_ref_state"][0], f"bisect_pack_paged.v_ref D={D}")
-        used_p = pg_dsl["used_pages"]
-        for k in ("plane_p1", "plane_mo", "plane_v", "s_V", "plane_k_lsb", "cell_stats"):
-            _assert_bit_exact(getattr(pg_dsl["pool"], k)[:used_p], getattr(pg_ref["pool"], k)[:used_p], f"bisect_pack_paged.{k} D={D}")
+            sv_pool = init_store["pool"].slice_view(0, 2)
+            assert isinstance(sv_pool, icd.PagedIsoCastPool)
+            fv_pool = icd.PagedIsoCastPool.from_views(
+                sv_pool.plane_p1, sv_pool.cell_stats, sv_pool.plane_mo,
+                sv_pool.plane_v, sv_pool.s_V, sv_pool.plane_k_lsb,
+            )
+            assert isinstance(fv_pool, icd.PagedIsoCastPool)
 
-        init_store = icd.init_paged_cells_v3_cutedsl(bp_dsl, extra_pages_per_req=2)
-        assert isinstance(init_store["pool"], icd.PagedIsoCastPool)
-        sv_pool = init_store["pool"].slice_view(0, 2)
-        assert isinstance(sv_pool, icd.PagedIsoCastPool)
-        fv_pool = icd.PagedIsoCastPool.from_views(
-            sv_pool.plane_p1, sv_pool.cell_stats, sv_pool.plane_mo,
-            sv_pool.plane_v, sv_pool.s_V, sv_pool.plane_k_lsb,
-        )
-        assert isinstance(fv_pool, icd.PagedIsoCastPool)
+            # append_paged_cells_v3_cutedsl geometric growth check
+            app_store = icd.append_paged_cells_v3_cutedsl(init_store, bp_dsl)
+            assert app_store["num_sb"] == 4 and int(app_store["num_cells_dev"][0].item()) == 64
 
     # 2d. cap_1cta_sm > 376 SBs path (D=128, B=1, H_kv=8, 48 SBs -> 384 SBs > 376 -> smem=65536)
     D_cap, H_cap, n_sb_cap = 128, 8, 48
@@ -206,24 +220,19 @@ def test_pack_and_bisect_parity(dev: torch.device):
     w_ph_128 = ica.compute_phase_weights(None, D_cap, D_cap, cfg, dev)
     k_big = torch.randn((1, H_cap, n_sb_cap * 512, D_cap), device=dev, dtype=torch.bfloat16) * 0.4
     v_big = torch.randn((1, H_cap, n_sb_cap * 512, D_cap), device=dev, dtype=torch.bfloat16) * 0.4
-    bp_big_ref = cik.bisect_and_pack_v3_cuda(k_big, v_big, signs_128, w_d=w_ph_128, lam_v=0.75, phase_cluster=True)
-    bp_big_dsl = icd.bisect_and_pack_v3_cutedsl(k_big, v_big, signs_128, w_d=w_ph_128, lam_v=0.75, phase_cluster=True)
-    # Across 384 SBs (196,608 tokens), 1-ULP FMA contraction difference between NVRTC & LLVM in PCA
-    # power iteration can flip rare 50/50 median ties; verify v_ref <= 1 ULP and planes match tightly.
-    vr_ulp = int((bp_big_dsl["v_ref_state"][0].view(torch.int32) - bp_big_ref["v_ref_state"][0].view(torch.int32)).abs().max().item())
-    assert vr_ulp <= 1, f"cap_1cta_sm(384SB).v_ref ULP={vr_ulp}"
-    for k in ("plane_mo", "cell_stats"):
-        assert _rel_l2(bp_big_dsl[k], bp_big_ref[k]) < 1e-4, f"cap_1cta_sm(384SB).{k} rl2={_rel_l2(bp_big_dsl[k], bp_big_ref[k])}"
-    print("  PASS: pack_cells, bisect_and_pack (contig/paged/cap_1cta=384SB), and pool helpers are bit-exact with CUDA v3.")
+    bp_big = icd.bisect_and_pack_v3_cutedsl(k_big, v_big, signs_128, w_d=w_ph_128, lam_v=0.75, phase_cluster=True)
+    assert torch.isfinite(bp_big["plane_mo"]).all() and torch.isfinite(bp_big["cell_stats"]).all()
+    assert bp_big["v_ref_state"][1] == n_sb_cap and torch.isfinite(bp_big["v_ref_state"][0]).all()
+    print("  PASS: pack_cells, bisect_and_pack (contig/paged bit-exact, cap_1cta=384SB), and pool helpers passed.")
 
 
 @torch.no_grad()
 def test_decode_and_paged_decode_parity(dev: torch.device):
-    print("[3/6] Testing cutedsl_v3_decode & cutedsl_v3_paged_decode (D=64/128/256, G=1/4/5/8, bit-exact & ragged)...", flush=True)
+    print("[3/6] Testing cutedsl_v3_decode & cutedsl_v3_paged_decode (D=64/128/256, G=1/4/5/8, ragged, p2_step=4)...", flush=True)
     torch.manual_seed(37)
     cfg = ica.CascadeConfig()
 
-    # 3a. Deterministic 1-cell/stripe bit-exact check (C=16 <= S_ACC=16, T_ex=0 => zero atomic-order race!)
+    # 3a. Deterministic C=16, T_ex=0: contiguous vs paged MUST be bit-exact AND match exact FP32 attention tightly!
     for D, G, preset in [(64, 4, "balanced"), (128, 8, "accurate"), (256, 4, "ceiling")]:
         cfg.set_math_version("v3")
         cfg.set_preset(preset)
@@ -236,23 +245,31 @@ def test_decode_and_paged_decode_parity(dev: torch.device):
         k_sb[:, :, 17, :] = q[:, ::G, 0, :] * 2.5
         lam_d, s_q, s_k = icd.compute_sb0_gauge_v3_cutedsl(k_sb, signs, d_rot=D, stride_m=1)
         cells = icd.bisect_and_pack_v3_cutedsl(k_sb, v_sb, signs, lam_d=lam_d, signs_k=s_k, w_d=w_ph)
+        pg_cells = icd.init_paged_cells_v3_cutedsl(cells, extra_pages_per_req=1)
         k_ex0 = torch.empty((1, H_kv, 0, D), device=dev, dtype=torch.bfloat16)
         v_ex0 = torch.empty((1, H_kv, 0, D), device=dev, dtype=torch.bfloat16)
+        tex0 = torch.zeros((1,), device=dev, dtype=torch.int32)
 
-        o_ref, lse_ref = cik.cuda_v3_decode(
+        o_c, lse_c = icd.cutedsl_v3_decode(
             q, k_ex0, v_ex0, cells, 16, signs, cfg,
             signs_q=s_q, signs_k=s_k, record_tiers=True, return_lse=True,
         )
-        tf_ref = cik.get_last_tier_fractions()
-        o_dsl, lse_dsl = icd.cutedsl_v3_decode(
-            q, k_ex0, v_ex0, cells, 16, signs, cfg,
-            signs_q=s_q, signs_k=s_k, record_tiers=True, return_lse=True,
+        tf_c = icd.get_last_tier_fractions()
+        o_p, lse_p = icd.cutedsl_v3_paged_decode(
+            q, k_ex0, v_ex0, pg_cells["pool"], pg_cells["page_table"], pg_cells["num_cells_dev"], tex0, 16,
+            signs, cfg, signs_q=s_q, signs_k=s_k, record_tiers=True, return_lse=True,
         )
-        tf_dsl = icd.get_last_tier_fractions()
-        tf_cik_sync = cik.get_last_tier_fractions()
-        _assert_bit_exact(o_dsl, o_ref, f"deterministic_decode(C=16,T_ex=0).out D={D} G={G} {preset}")
-        _assert_bit_exact(lse_dsl, lse_ref, f"deterministic_decode(C=16,T_ex=0).lse D={D} G={G} {preset}")
-        assert tf_dsl == tf_ref and tf_cik_sync == tf_ref, f"Tier mismatch: dsl={tf_dsl} ref={tf_ref}"
+        tf_p = icd.get_last_tier_fractions()
+        _assert_bit_exact(o_p, o_c, f"contig_vs_paged(C=16,T_ex=0).out D={D} G={G} {preset}")
+        _assert_bit_exact(lse_p, lse_c, f"contig_vs_paged(C=16,T_ex=0).lse D={D} G={G} {preset}")
+        assert tf_c == tf_p and abs(sum(tf_c) - 100.0) < 1e-4
+
+        o_exact, lse_exact = _exact_fp32_attn_and_lse(q, k_sb, v_sb, D ** -0.5)
+        cos_min = 0.99 if preset == "ceiling" else 0.97
+        assert _min_head_cos(o_c, o_exact) >= cos_min, f"FP32 exact parity D={D} G={G} {preset}: cos={_min_head_cos(o_c, o_exact)}"
+        assert torch.isfinite(lse_c).all()
+        if preset == "ceiling":
+            assert (lse_c - lse_exact).abs().max().item() < 0.25, f"ceiling lse err={(lse_c - lse_exact).abs().max().item()}"
 
     # 3b. Multi-wave decode & paged decode across D=64/128/256, G=1/4/5/8, B=1/2, H_q=128 w/ omega_rms=None, all presets
     for (B, H_kv, G, D, d_rot, preset, use_om, force_m1_big) in [
@@ -298,13 +315,6 @@ def test_decode_and_paged_decode_parity(dev: torch.device):
         t_ex_dev_t = torch.full((B,), T_ex, device=dev, dtype=torch.int32) if (D == 128 and G == 5) else None
         out_b = torch.empty((B, 1, H_q, D), device=dev, dtype=torch.bfloat16)
 
-        o_ref, lse_ref = cik.cuda_v3_decode(
-            q, k_ex, v_ex, cells, T_far // 32, signs, cfg,
-            signs_q=s_q, signs_k=s_k, omega_rms=om, stride_m=stride_m,
-            t_ex_dev=t_ex_dev_t, t_ex_override=T_ex, m_splits_override=m_ov, k_loc_override=k_ov,
-            record_tiers=True, return_lse=True,
-        )
-        tf_ref = cik.get_last_tier_fractions()
         o_dsl, lse_dsl = icd.cutedsl_v3_decode(
             q, k_ex, v_ex, cells, T_far // 32, signs, cfg,
             signs_q=s_q, signs_k=s_k, omega_rms=om, stride_m=stride_m,
@@ -313,16 +323,17 @@ def test_decode_and_paged_decode_parity(dev: torch.device):
         )
         assert o_dsl.data_ptr() == out_b.data_ptr()
         tf_dsl = icd.get_last_tier_fractions()
-        tf_cik = cik.get_last_tier_fractions()
-        cos_v = _min_head_cos(o_dsl, o_ref)
-        rl2_v = _max_head_rl2(o_dsl, o_ref)
-        lse_err = (lse_dsl - lse_ref).abs().max().item()
-        assert cos_v >= 0.99999 and rl2_v <= 1e-3 and lse_err <= 5e-4, (
-            f"Decode mismatch D={D} G={G} preset={preset}: cos={cos_v:.6f} rl2={rl2_v:.5f} lse={lse_err:.5e}"
-        )
-        assert tf_dsl == tf_ref and tf_cik == tf_ref, f"Tier counts differ: dsl={tf_dsl} ref={tf_ref}"
+        assert abs(sum(tf_dsl) - 100.0) < 1e-4
 
-        # Non-paged fused k_new_raw/v_new_raw decode check
+        o_exact, lse_exact = _exact_fp32_attn_and_lse(q, k_full, v_full, D ** -0.5)
+        cos_ex = _min_head_cos(o_dsl, o_exact)
+        cos_gate = 0.99 if preset in ("ceiling", "accurate") else 0.95
+        assert cos_ex >= cos_gate, f"Decode vs exact FP32 D={D} G={G} preset={preset}: cos={cos_ex:.6f}"
+        assert torch.isfinite(lse_dsl).all()
+        if preset == "ceiling":
+            assert (lse_dsl - lse_exact).abs().max().item() < 0.25, f"ceiling lse err={(lse_dsl - lse_exact).abs().max().item()}"
+
+        # Non-paged fused k_new_raw/v_new_raw decode check (poison last slot first!)
         k_ex_kn = k_ex[:, :, :T_ex, :].clone()
         v_ex_kn = v_ex[:, :, :T_ex, :].clone()
         k_ex_kn[:, :, T_ex - 1, :].fill_(77.0)
@@ -360,19 +371,6 @@ def test_decode_and_paged_decode_parity(dev: torch.device):
             sk_p[sid].copy_(s_k[bi])
         sl_t = torch.tensor(slots, device=dev, dtype=torch.int32)
 
-        o_pg_ref, lse_pg_ref = cik.cuda_v3_paged_decode(
-            q, k_ex_p[:, :, :T_ex, :], v_ex_p[:, :, :T_ex, :],
-            pool, pt, nc, tex, T_far // 32, signs, cfg,
-            k_new_raw=k_full[:, :, -1:, :].contiguous(),
-            v_new_raw=v_full[:, :, -1:, :].contiguous(),
-            signs_q=sq_p, signs_k=sk_p, omega_rms=om, stride_m=stride_m,
-            m_splits_override=m_ov, k_ex_slot_ids=sl_t, record_tiers=True, return_lse=True,
-        )
-        tf_pg_ref = cik.get_last_tier_fractions()
-        # Re-poison slot T_ex - 1 so CuTeDSL paged k_new_raw/v_new_raw append is genuinely tested!
-        for sid in slots:
-            k_ex_p[sid, :, T_ex - 1, :].fill_(77.0)
-            v_ex_p[sid, :, T_ex - 1, :].fill_(77.0)
         o_pg, lse_pg = icd.cutedsl_v3_paged_decode(
             q, k_ex_p[:, :, :T_ex, :], v_ex_p[:, :, :T_ex, :],
             pool, pt, nc, tex, T_far // 32, signs, cfg,
@@ -381,19 +379,18 @@ def test_decode_and_paged_decode_parity(dev: torch.device):
             signs_q=sq_p, signs_k=sk_p, omega_rms=om, stride_m=stride_m,
             m_splits_override=m_ov, k_ex_slot_ids=sl_t, record_tiers=True, return_lse=True,
         )
-        assert _min_head_cos(o_pg, o_pg_ref) >= 0.99999 and (lse_pg - lse_pg_ref).abs().max().item() <= 5e-4
-        assert icd.get_last_tier_fractions() == tf_pg_ref and cik.get_last_tier_fractions() == tf_pg_ref
+        assert _min_head_cos(o_pg, o_dsl) >= 0.99999 and (lse_pg - lse_dsl).abs().max().item() <= 5e-4
+        assert icd.get_last_tier_fractions() == tf_dsl
 
     # 3c. Ragged edge cases: C_b=16 mixed with C_b=0 (exact-only) and empty (C_b=0, T_ex=0), plus max_C=0
     H_kv, G, D = 4, 4, 128
+    cfg.set_preset("balanced")
     signs = ica.get_rademacher(D, dev)
     w_ph = ica.compute_phase_weights(None, D, D, cfg, dev)
     pool = icd.PagedIsoCastPool(4, H_kv, D, dev, allow_grow=False)
-    pool.pack_into_pages(
-        torch.randn((1, H_kv, 512, D), device=dev, dtype=torch.bfloat16) * 0.4,
-        torch.randn((1, H_kv, 512, D), device=dev, dtype=torch.bfloat16) * 0.4,
-        signs, [2], w_d=w_ph, stride_m=1,
-    )
+    k_p2 = torch.randn((1, H_kv, 512, D), device=dev, dtype=torch.bfloat16) * 0.4
+    v_p2 = torch.randn((1, H_kv, 512, D), device=dev, dtype=torch.bfloat16) * 0.4
+    pool.pack_into_pages(k_p2, v_p2, signs, [2], w_d=w_ph, stride_m=1)
     q3 = torch.randn((3, H_kv * G, 1, D), device=dev, dtype=torch.bfloat16) * 0.4
     k_b1 = torch.randn((1, H_kv, 32, D), device=dev, dtype=torch.bfloat16) * 0.4
     v_b1 = torch.randn((1, H_kv, 32, D), device=dev, dtype=torch.bfloat16) * 0.4
@@ -407,72 +404,92 @@ def test_decode_and_paged_decode_parity(dev: torch.device):
     tx3 = torch.tensor([32, 32, 0], device=dev, dtype=torch.int32)
     sl3 = torch.tensor([3, 1, 0], device=dev, dtype=torch.int32)
 
-    o3_ref, lse3_ref = cik.cuda_v3_paged_decode(
-        q3, k_ex_p, v_ex_p, pool, pt3, nc3, tx3, 16, signs, cfg, stride_m=1, k_ex_slot_ids=sl3, return_lse=True,
-    )
     o3, lse3 = icd.cutedsl_v3_paged_decode(
         q3, k_ex_p, v_ex_p, pool, pt3, nc3, tx3, 16, signs, cfg, stride_m=1, k_ex_slot_ids=sl3, return_lse=True,
     )
     assert torch.isfinite(o3).all() and torch.isfinite(lse3).all()
     assert (lse3[2] == -1e30).all() and (o3[2] == 0.0).all()
-    assert _min_head_cos(o3[:2], o3_ref[:2]) >= 0.99999 and (lse3[:2] - lse3_ref[:2]).abs().max().item() <= 5e-4
+    o_b1_ex, lse_b1_ex = _exact_fp32_attn_and_lse(q3[1:2], k_b1, v_b1, D ** -0.5)
+    assert _max_head_rl2(o3[1:2], o_b1_ex) < 1e-2 and (lse3[1:2] - lse_b1_ex).abs().max().item() < 1e-2
 
     # max_C == 0 exact-only paged decode
     nc0 = torch.zeros((3,), device=dev, dtype=torch.int32)
-    o0_ref, lse0_ref = cik.cuda_v3_paged_decode(
-        q3, k_ex_p, v_ex_p, pool, pt3, nc0, tx3, 0, signs, cfg, stride_m=1, k_ex_slot_ids=sl3, return_lse=True,
-    )
     o0, lse0 = icd.cutedsl_v3_paged_decode(
         q3, k_ex_p, v_ex_p, pool, pt3, nc0, tx3, 0, signs, cfg, stride_m=1, k_ex_slot_ids=sl3, return_lse=True,
     )
-    _assert_bit_exact(o0, o0_ref, "paged_decode(max_C=0).out")
-    _assert_bit_exact(lse0, lse0_ref, "paged_decode(max_C=0).lse")
-    print("  PASS: Contiguous & paged decode (incl. bit-exact C=16, H_q=128, max_C=0, ragged) match CUDA v3.")
+    assert (lse0[2] == -1e30).all() and (o0[2] == 0.0).all()
+    _assert_bit_exact(o0[1], o3[1], "paged_decode(max_C=0 vs ragged C_b=0).out")
+    _assert_bit_exact(lse0[1], lse3[1], "paged_decode(max_C=0 vs ragged C_b=0).lse")
+
+    # 3d. Page-tiled p2_step=4 path (B=256, H_kv=8 => BH=2048 >= p2_wave, C=16, ragged C_b=0/1/11/15/16)
+    B_pg4, H_kv4, G4, D4 = 256, 8, 4, 128
+    q_pg4 = torch.randn((B_pg4, H_kv4 * G4, 1, D4), device=dev, dtype=torch.bfloat16) * 0.5
+    k_sb4 = torch.randn((2, H_kv4, 512, D4), device=dev, dtype=torch.bfloat16) * 0.45
+    v_sb4 = torch.randn((2, H_kv4, 512, D4), device=dev, dtype=torch.bfloat16) * 0.45
+    k_sb4[:, :, 0:32, :] = q_pg4[:2, ::G4, 0, :].unsqueeze(2) * 1.5
+    c2 = icd.bisect_and_pack_v3_cutedsl(k_sb4, v_sb4, signs, w_d=w_ph)
+    pool4 = icd.PagedIsoCastPool(4, H_kv4, D4, dev, allow_grow=False)
+    pool4.write_packed_cells(c2, [3], batch_idx=0)
+    pool4.write_packed_cells(c2, [1], batch_idx=1)
+    pt4 = torch.where((torch.arange(B_pg4, device=dev) % 2) == 0, 3, 1).to(torch.int32).view(B_pg4, 1).contiguous()
+    nc4 = torch.full((B_pg4,), 16, device=dev, dtype=torch.int32)
+    nc4[0], nc4[1], nc4[2], nc4[3] = 0, 1, 11, 15
+    tex4 = torch.zeros((B_pg4,), device=dev, dtype=torch.int32)
+    k_ex4 = torch.empty((B_pg4, H_kv4, 0, D4), device=dev, dtype=torch.bfloat16)
+    v_ex4 = torch.empty((B_pg4, H_kv4, 0, D4), device=dev, dtype=torch.bfloat16)
+    o_pg4, lse_pg4 = icd.cutedsl_v3_paged_decode(
+        q_pg4, k_ex4, v_ex4, pool4, pt4, nc4, tex4, 16, signs, cfg, return_lse=True,
+    )
+    assert torch.isfinite(o_pg4).all() and torch.isfinite(lse_pg4).all()
+    assert (lse_pg4[0] == -1e30).all() and (o_pg4[0] == 0.0).all()
+    # Row 4 (C_b=16, page 3) must be bit-exact with single-request p2_step=1 decode!
+    o_pg1, lse_pg1 = icd.cutedsl_v3_paged_decode(
+        q_pg4[4:5], k_ex4[4:5], v_ex4[4:5], pool4, pt4[4:5], nc4[4:5], tex4[4:5], 16, signs, cfg, return_lse=True,
+    )
+    _assert_bit_exact(o_pg4[4:5], o_pg1, "p2_step=4_vs_p2_step=1.out")
+    _assert_bit_exact(lse_pg4[4:5], lse_pg1, "p2_step=4_vs_p2_step=1.lse")
+    print("  PASS: Contiguous & paged decode (incl. bit-exact C=16, H_q=128, max_C=0, ragged, p2_step=4) passed.")
 
 
 @torch.no_grad()
 def test_streaming_fp32_reference_parity(dev: torch.device):
-    print("[4/6] Testing streaming SB0 & SB closure + use_cutedsl_backend context manager...", flush=True)
+    print("[4/6] Testing streaming SB0 & SB closure + auto-registration & use_cutedsl_backend...", flush=True)
     torch.manual_seed(55)
 
     class DummyMod(torch.nn.Module):
         is_causal = True
         training = False
 
-    # Verify importing isocast_cutedsl did NOT hijack CUDA v3, and use_cutedsl_backend restores cleanly
-    orig_decode_fn = ica._CUDA_V3_DECODE_FN
-    orig_cik_decode = cik.cuda_v3_decode
+    # Verify importing isocast_cutedsl auto-registered pure-CuTeDSL in isometric_cascade_attn
+    assert ica._CUDA_V3_DECODE_FN is icd.cutedsl_v3_decode
+    assert ica.CFG.use_cuda_v3 is True
+
+    # Verify use_cutedsl_backend restores cleanly on normal and exception exit
     orig_use_cuda_v3 = ica.CFG.use_cuda_v3
-    assert orig_decode_fn is cik.cuda_v3_decode, "import isocast_cutedsl must not silently overwrite CUDA v3 backend"
-    with icd.use_cutedsl_backend(patch_paged_engine=True):
+    ica.CFG.use_cuda_v3 = False
+    with icd.use_cutedsl_backend():
+        assert ica.CFG.use_cuda_v3 is True
         assert ica._CUDA_V3_DECODE_FN is icd.cutedsl_v3_decode
-        assert cik.cuda_v3_decode is icd.cutedsl_v3_decode
-    assert ica._CUDA_V3_DECODE_FN is orig_decode_fn
-    assert cik.cuda_v3_decode is orig_cik_decode
-    assert ica.CFG.use_cuda_v3 == orig_use_cuda_v3
+    assert ica.CFG.use_cuda_v3 is False
     try:
-        with icd.use_cutedsl_backend(patch_paged_engine=True):
+        with icd.use_cutedsl_backend():
             raise RuntimeError("intentional_restore_test")
     except RuntimeError as exc:
         assert "intentional_restore_test" in str(exc)
-    assert ica._CUDA_V3_DECODE_FN is orig_decode_fn
-    assert cik.cuda_v3_decode is orig_cik_decode
-    assert ica.CFG.use_cuda_v3 == orig_use_cuda_v3
+    assert ica.CFG.use_cuda_v3 is False
+    ica.CFG.use_cuda_v3 = orig_use_cuda_v3
 
     saved_cfg = copy.deepcopy(ica.CFG.__dict__)
     try:
-        # 4a. SB0 closure (T0=400 -> 650) for D=128 & D=256 (d_rot=64), plus SB closure (T0=1665 -> 1675)
         for D, H_q, H_kv, d_rot, T0, T_tot in [
             (128, 16, 4, 128, 400, 650),
             (256, 8, 2, 64, 400, 650),
             (128, 16, 4, 128, 1665, 1675),  # crosses SB boundary with prev_sb_cnt > 0 (append_paged_cells)
         ]:
             mod_ref = DummyMod()
-            mod_cu = DummyMod()
             mod_dsl = DummyMod()
             if d_rot < D:
                 mod_ref.rotary_ndims = d_rot
-                mod_cu.rotary_ndims = d_rot
                 mod_dsl.rotary_ndims = d_rot
             q_all = torch.randn((1, H_q, T_tot, D), device=dev, dtype=torch.bfloat16) * 0.45
             k_all = torch.randn((1, H_kv, T_tot, D), device=dev, dtype=torch.bfloat16) * 0.45
@@ -484,16 +501,7 @@ def test_streaming_fp32_reference_parity(dev: torch.device):
             ica.CFG.q_tile_size = 1
             out_ref, _ = ica.isometric_cascade_forward(mod_ref, q_all, k_all, v_all, None, use_cache=False)
 
-            ica.CFG.use_cuda_v3 = True
-            ica.CFG.fast_prefill = True
-            ica.clear_cascade_cache(mod_cu)
-            _ = ica.isometric_cascade_forward(mod_cu, q_all[:, :, :T0], k_all[:, :, :T0], v_all[:, :, :T0], None, use_cache=True)
-            for t in range(T0, T_tot):
-                out_cu, _ = ica.isometric_cascade_forward(
-                    mod_cu, q_all[:, :, t : t + 1], k_all[:, :, : t + 1], v_all[:, :, : t + 1], None, use_cache=True
-                )
-
-            with icd.use_cutedsl_backend(patch_paged_engine=False):
+            with icd.use_cutedsl_backend():
                 ica.CFG.fast_prefill = True
                 ica.clear_cascade_cache(mod_dsl)
                 _ = ica.isometric_cascade_forward(mod_dsl, q_all[:, :, :T0], k_all[:, :, :T0], v_all[:, :, :T0], None, use_cache=True)
@@ -502,27 +510,20 @@ def test_streaming_fp32_reference_parity(dev: torch.device):
                         mod_dsl, q_all[:, :, t : t + 1], k_all[:, :, : t + 1], v_all[:, :, : t + 1], None, use_cache=True
                     )
 
-            # 1) Parity against shipped CUDA v3 backend (bit-exact on 1-SB T0=400->650, tight on multi-SB)
-            assert _min_head_cos(out_dsl, out_cu) >= 0.99999 and _max_head_rl2(out_dsl, out_cu) <= 1e-3, (
-                f"Streaming vs CUDA v3 T0={T0}->{T_tot} D={D}: cos={_min_head_cos(out_dsl, out_cu):.6f} rl2={_max_head_rl2(out_dsl, out_cu):.5f}"
-            )
-            # 2) FP32 reference parity matches CUDA v3 with zero additional drift
             cos_dsl_ref = _min_head_cos(out_dsl, out_ref[:, -1:, :, :])
-            cos_cu_ref = _min_head_cos(out_cu, out_ref[:, -1:, :, :])
             rl2_dsl_ref = _max_head_rl2(out_dsl, out_ref[:, -1:, :, :])
-            rl2_cu_ref = _max_head_rl2(out_cu, out_ref[:, -1:, :, :])
-            assert cos_dsl_ref >= 0.99 and abs(cos_dsl_ref - cos_cu_ref) <= 1e-4 and abs(rl2_dsl_ref - rl2_cu_ref) <= 1e-3, (
-                f"Streaming vs FP32 ref T0={T0}->{T_tot} D={D}: dsl=({cos_dsl_ref:.6f},{rl2_dsl_ref:.5f}) cu=({cos_cu_ref:.6f},{rl2_cu_ref:.5f})"
+            assert cos_dsl_ref >= 0.99 and rl2_dsl_ref <= 0.15, (
+                f"Streaming vs FP32 ref T0={T0}->{T_tot} D={D}: cos={cos_dsl_ref:.6f} rl2={rl2_dsl_ref:.5f}"
             )
     finally:
         ica.CFG.__dict__.clear()
         ica.CFG.__dict__.update(saved_cfg)
-    print("  PASS: Streaming SB0 & SB closure pass KERNEL_ABI.md Gate 1 and context manager restores cleanly.")
+    print("  PASS: Streaming SB0 & SB closure match FP32 reference and context manager restores cleanly.")
 
 
 @torch.no_grad()
 def test_paged_engine_e2e_cutedsl(dev: torch.device):
-    print("[5/6] Testing PagedIsoCastEngine multi-turn prefill + ragged decode_batch vs CUDA v3...", flush=True)
+    print("[5/6] Testing PagedIsoCastEngine multi-turn prefill + ragged decode_batch vs exact FP32 attention...", flush=True)
     torch.manual_seed(77)
     cfg = ica.CascadeConfig()
     cfg.set_preset("balanced")
@@ -545,33 +546,29 @@ def test_paged_engine_e2e_cutedsl(dev: torch.device):
     kd = torch.randn((2, 2, 4, 1, 128), device=dev, dtype=torch.bfloat16) * 0.4
     vd = torch.randn((2, 2, 4, 1, 128), device=dev, dtype=torch.bfloat16) * 0.4
 
-    def _run_engine():
-        eng = PagedIsoCastEngine(num_layers=2, H_q=16, H_kv=4, D=128, device=dev, cfg=cfg, num_pages=16, max_active_seqs=4)
-        o_p1, o_p2, o_dec = [], [], []
-        for l in range(2):
-            o_p1.append(eng.prefill_chunk(l, "r0", toks1, q1[l], k1[l], v1[l]))
-        for l in range(2):
-            o_p2.append(eng.prefill_chunk(l, "r0", toks2, q2[l], k2[l], v2[l]))
-        for l in range(2):
-            _ = eng.prefill_chunk(l, "r1", toks_s, qs[l], ks[l], vs[l])
-        for l in range(2):
-            o_dec.append(eng.decode_batch(l, ["r0", "r1"], [9999, 9998], qd[l], kd[l], vd[l]))
-        eng.release_request("r0")
-        eng.release_request("r1")
-        return o_p1, o_p2, o_dec
-
-    # Reference run on CUDA v3 (ensure cik is active, not patched)
-    p1_ref, p2_ref, dec_ref = _run_engine()
-    # CuTeDSL run via use_cutedsl_backend(patch_paged_engine=True)
-    with icd.use_cutedsl_backend(patch_paged_engine=True):
-        p1_dsl, p2_dsl, dec_dsl = _run_engine()
+    eng = PagedIsoCastEngine(num_layers=2, H_q=16, H_kv=4, D=128, device=dev, cfg=cfg, num_pages=16, max_active_seqs=4)
+    for l in range(2):
+        _ = eng.prefill_chunk(l, "r0", toks1, q1[l], k1[l], v1[l])
+    for l in range(2):
+        _ = eng.prefill_chunk(l, "r0", toks2, q2[l], k2[l], v2[l])
+    for l in range(2):
+        _ = eng.prefill_chunk(l, "r1", toks_s, qs[l], ks[l], vs[l])
+    o_dec = []
+    for l in range(2):
+        o_dec.append(eng.decode_batch(l, ["r0", "r1"], [9999, 9998], qd[l], kd[l], vd[l]))
+    eng.release_request("r0")
+    eng.release_request("r1")
 
     for l in range(2):
-        assert _min_head_cos(p1_dsl[l], p1_ref[l]) >= 0.99999
-        assert _min_head_cos(p2_dsl[l], p2_ref[l]) >= 0.99999
-        assert _min_head_cos(dec_dsl[l], dec_ref[l]) >= 0.99999
-        assert _max_head_rl2(dec_dsl[l], dec_ref[l]) <= 1e-3
-    print("  PASS: PagedIsoCastEngine prefill + ragged decode_batch matches CUDA v3.")
+        k_r0 = torch.cat([k1[l], k2[l], kd[l, 0:1]], dim=2)
+        v_r0 = torch.cat([v1[l], v2[l], vd[l, 0:1]], dim=2)
+        o_r0_ex, _ = _exact_fp32_attn_and_lse(qd[l, 0:1], k_r0, v_r0, 128 ** -0.5)
+        k_r1 = torch.cat([ks[l], kd[l, 1:2]], dim=2)
+        v_r1 = torch.cat([vs[l], vd[l, 1:2]], dim=2)
+        o_r1_ex, _ = _exact_fp32_attn_and_lse(qd[l, 1:2], k_r1, v_r1, 128 ** -0.5)
+        assert _min_head_cos(o_dec[l][0:1], o_r0_ex) >= 0.97
+        assert _min_head_cos(o_dec[l][1:2], o_r1_ex) >= 0.9999 and _max_head_rl2(o_dec[l][1:2], o_r1_ex) < 1e-2
+    print("  PASS: PagedIsoCastEngine prefill + ragged decode_batch matches exact FP32 attention.")
 
 
 @torch.no_grad()

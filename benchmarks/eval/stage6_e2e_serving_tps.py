@@ -50,7 +50,7 @@ import flashinfer
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 import isometric_cascade_attn as ica
-import cuda_isocast_kernels as cik
+import isocast_cutedsl as cik
 import stage2_live_accuracy as s2
 import stage3_interleaved_showdown as s3
 from b12x.attention import paged_decode

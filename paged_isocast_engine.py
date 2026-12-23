@@ -30,7 +30,7 @@ import torch
 import torch.nn.functional as F
 
 import isometric_cascade_attn as ica
-import cuda_isocast_kernels as cik
+import isocast_cutedsl as cik
 
 
 def _hash_block(prev_digest: bytes, tokens: Sequence[int], salt: bytes = b"") -> bytes:

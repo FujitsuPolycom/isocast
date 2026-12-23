@@ -41,7 +41,7 @@ from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 from transformers.masking_utils import ALL_MASK_ATTENTION_FUNCTIONS
 
 import isometric_cascade_attn as ica
-import cuda_isocast_kernels as cik
+import isocast_cutedsl as cik
 
 DEFAULT_MODEL = "Qwen/Qwen3-30B-A3B-Instruct-2507"
 CHUNK_SIZE = 8192

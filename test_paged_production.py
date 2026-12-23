@@ -27,7 +27,7 @@ import torch
 import torch.nn.functional as F
 
 import isometric_cascade_attn as ica
-import cuda_isocast_kernels as cik
+import isocast_cutedsl as cik
 from paged_isocast_engine import PagedIsoCastEngine, StaticLayerPoolManager
 
 

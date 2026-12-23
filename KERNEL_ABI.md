@@ -1,16 +1,16 @@
 # IsoCast v3 Kernel ABI Specification (`Martingale Posterior Attention`)
 
-This document freezes the exact mathematical equations, IEEE FP8 E4M3 codebook hex constants, warp-MMA-native bit-packing layouts, 128 B-aligned plane-major (SoA) KV memory layout, strictly local (worklist-free, zero-$C_{\text{act}}$) routing predicates, and numerical parity gates for the native CUDA C++ / PTX decode pass targeting **NVIDIA RTX PRO 6000 Blackwell Workstation Edition (`sm_120` / GB202)**.
+This document freezes the exact mathematical equations, IEEE FP8 E4M3 codebook hex constants, warp-MMA-native bit-packing layouts, 128 B-aligned plane-major (SoA) KV memory layout, strictly local (worklist-free, zero-$C_{\text{act}}$) routing predicates, and numerical parity gates for the pure-CuTeDSL SM120 decode engine ([`isocast_cutedsl.py`](isocast_cutedsl.py)) targeting **NVIDIA RTX PRO 6000 Blackwell Workstation Edition (`sm_120` / GB202)**.
 
 Reference implementation: [`isometric_cascade_attn.py`](isometric_cascade_attn.py) (`CFG.set_math_version("v3")`, default).
-Verification suite: [`test_isocast_reference.py`](test_isocast_reference.py).
+Verification suites: [`test_isocast_reference.py`](test_isocast_reference.py), [`test_isocast_cutedsl.py`](test_isocast_cutedsl.py), [`test_paged_production.py`](test_paged_production.py).
 
 ---
 
 ## 1. Target Hardware & Tensor Core ISA Contract (`sm_120`)
 
 - **Target GPU:** NVIDIA RTX PRO 6000 Blackwell Workstation (`sm_120` / GB202): 188 SMs, 128 MiB L2 cache, 1,792 GB/s GDDR7.
-- **Critical `sm_120` vs. `sm_100` ISA Constraint:** `sm_120` does **not** expose datacenter `sm_100` `tcgen05.mma` or Tensor Memory (TMEM). Implement Tensor Core MMA using **inline PTX or C++ CuTe SM89-compat atoms** (avoid Python CuTe DSL for non-block-scaled `sm_120` FP8 lowering):
+- **Critical `sm_120` vs. `sm_100` ISA Constraint:** `sm_120` does **not** expose datacenter `sm_100` `tcgen05.mma` or Tensor Memory (TMEM). Tensor Core MMA is emitted via **inline PTX SM89-compat atoms** (`mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32` inside CuTeDSL `@dsl_user_op` wrappers in [`isocast_cutedsl.py`](isocast_cutedsl.py)):
   - **Pass-1 `K @ Q` (2-bit MSB keys, swapped operands `A = K_tile` of $M \in \{32, 64\}$ tokens, `B = Q_group` of $N = 8$; pad $G = 4 \to 8$, no padding needed for $G = 8$, shared-prefix $B = 2 / G = 4$, or 2-token speculative/chunked decode $T_q = 2 / G = 4$):**
     First form scaled transformed query $q_g = \tilde{q}_g / \sqrt{D}$ (folding `q_scale = 1/sqrt(D)` before quantization!). Two valid `sm_120` MMA options exist:
     - **Option B (Recommended for exact FP32-`Q` parity — `maxRL2 <= 0.0005`):** Unpack 4 `k_msb` FP8 E4M3 bytes via `__byte_perm`, widen via `cvt.rn.f16x2.e4m3x2` (exact, zero error because `{-2.5, -0.75, +0.75, +2.5}` are exact in FP16), and execute FP16 `mma.sync.aligned.m16n8k16` with FP16 $q_g$. **CRITICAL K-permutation & A-register order:** Because Section 2.2's pre-swizzled `k_msb` puts `k = k_tile*32 + 4*t_grp + (0..3)` in `{a0, a1}` (`+16` in `{a2, a3}`), pass row-interleaved widened A-registers **`{A0, A1, A2, A3} = {widen_lo(a0), widen_lo(a1), widen_hi(a0), widen_hi(a1)}`** (NOT `{lo(a0), hi(a0), ...}`) and load operand `B` (`q_g` for head `g = gid = tid >> 2`) into `{B0, B1}` with the **identical K-permutation** (`B0 = q_g[k_tile*32 + 4*t_grp + {0,1}]`, `B1 = q_g[k_tile*32 + 4*t_grp + {2,3}]` for `{a0, a1}`, and `+16` for `{a2, a3}`)—zero extra instructions since `q_g` is loaded once per CTA, and exact dot product by K-permutation invariance. Pass-1 arithmetic intensity is `46.3 FLOPs/Byte` (`65,536 FLOPs / 1,416 B` per cell), requiring only `83 TFLOPS` to saturate 100% of `1,792 GB/s` GDDR7 — well within `sm_120` FP16 Tensor Core peak. Multiply epilogue by `s_{K,i}` ONLY.
@@ -187,7 +187,7 @@ For scaled query $q_g = \tilde{q}_g / \sqrt{D}$ ($g \in \{0 \dots G-1\}$), exact
 
 ### 4.4 Shipped 4-Kernel Worklist-Free SM120 Decode (`pass1`, `reduce_p1`, `pass2`, `merge`)
 
-To maximize SM120 multi-wave occupancy (`8 CTAs/SM` at $D=128$, `6 CTAs/SM` at $D=256$, 0 spills, 0 barriers in Pass-2) and avoid CTA straggling across heterogeneous tiers, the shipped SM120 CUDA v3 engine executes four 100% CUDA-Graph-capturable kernels with zero host/device syncs:
+To maximize SM120 multi-wave occupancy (`8 CTAs/SM` at $D=128$, `6 CTAs/SM` at $D=256$, 0 spills) and avoid CTA straggling across heterogeneous tiers, the shipped SM120 pure-CuTeDSL v3 engine ([`isocast_cutedsl.py`](isocast_cutedsl.py)) executes four 100% CUDA-Graph-capturable kernels with zero host/device syncs:
 
 1. **`reduce_p1_v3` (`Grid=(BH, 1), Block=128`):** Reduces the $M_1$ L2-resident `(m_chunk, l_chunk, u_chunk)` splits into per-head `(m_est, l_est, m_ref, q_norm)` and `omega_rms`, where the overflow/underflow-safe FP32 exponent anchor $m_{\text{ref},g} = m_{\text{est},g} + \mathrm{clamp}(U_{\max,g} - m_{\text{est},g},\, 0,\, 60)$ spans a 160-nat exact IEEE FP32 dynamic range $[m_{\text{est},g} - 25,\, m_{\text{est},g} + 135]$ (clamped above at `+75.0f` before `__expf` for `~100,000x` headroom to `FLT_MAX`, with IEEE underflow flushing naturally to `0.0f` and `merge_v3` clamping `l_g` at `1e-37f = exp(-85.2)`).
 2. **`pass2_v3` (`Grid=(BH, max(ceil(C/4), K_loc)), Block=128`, 1 cell/warp, 0 barriers, 0 blocking atomics):** Each warp evaluates one cell's strictly local predicates below and reduces active exact-local, Monopole (unit-stride coalesced), Tier-1, and Tier-2 outputs into `S_ACC = 16` L2-hot striped accumulators via fire-and-forget PTX `red.global.add.f32`.

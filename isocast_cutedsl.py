@@ -2,7 +2,7 @@
 IsoCast v3 (Martingale Posterior Attention) — Pure CuTeDSL SM120 Engine.
 
 100% pure CuTeDSL (zero C++/.cu files, zero NVRTC/ptxas subprocesses, 100% CUDAGraph-capturable).
-Ports all 10 SM120 IsoCast v3 kernels from `csrc/isocast_v3_sm120.cu` with exact KERNEL_ABI.md
+Implements all 10 SM120 IsoCast v3 kernels with exact KERNEL_ABI.md
 parity across D in {64, 128, 256}, G in 1..8, stride_m in {1, D//64}, contiguous & paged serving:
   - Kernel 0:   PackCellsV3Kernel          (bisected [B, H_kv, C, 32, D] -> 128B-aligned SoA planes)
   - Kernel 0b:  FinalizeVrefV3Kernel       (causal cumulative super-block RMS -> cell_stats)
@@ -16,8 +16,8 @@ parity across D in {64, 128, 256}, G in 1..8, stride_m in {1, D//64}, contiguous
   - Kernel 7:   TransformExactV3Kernel     (4-warp exact sink/tail FWHT + optional raw copy)
 
 Standalone:
-  - Depends only on `torch`, `nvidia-cutlass-dsl`, `cuda-bindings`, and `cuda_isocast_kernels`
-    (host-side pool, split selector, workspace & alignment utilities; zero `b12x` / `isoindex` imports).
+  - Depends only on `torch`, `nvidia-cutlass-dsl`, and `cuda-bindings` (zero C++/.cu files,
+    zero NVRTC/ptxas subprocesses, zero `b12x` / `isoindex` imports).
 """
 from __future__ import annotations
 
@@ -33,17 +33,181 @@ from cutlass.cute.runtime import make_ptr
 from cutlass.cutlass_dsl import T, dsl_user_op
 from cutlass._mlir.dialects import llvm
 
-# Reuse host-side pool, split selector, workspace & alignment utilities from cuda_isocast_kernels
-import cuda_isocast_kernels as _cik
-from cuda_isocast_kernels import (
-    _assert_disjoint_slices,
-    _get_bisect_ax_raw,
-    _get_pack_workspace,
-    _get_workspace,
-    _select_splits,
-    append_paged_cells_v3_cuda as append_paged_cells_v3_cutedsl,
-    concat_cells_v3_cuda as concat_cells_v3_cutedsl,
-)
+# ============================================================================
+# Host-Side Workspaces, Split Selector, Disjoint-Slice & Bisect-Axis Utilities
+# ============================================================================
+
+_WORKSPACES: dict = {}
+_PACK_WORKSPACES: dict = {}
+_BISECT_AX_RAW_CACHE: dict = {}
+
+
+def _get_pack_workspace(device: torch.device, B: int, H_kv: int, num_sb: int) -> dict:
+    """High-water-mark per-(device, stream) scratchpads for bisect_and_pack_v3_cutedsl.
+    Never caches allocations created during CUDA graph capture to prevent UAF on graph destroy."""
+    dev_idx = device.index if device.index is not None else torch.cuda.current_device()
+    stream_ptr = int(torch.cuda.current_stream(device).cuda_stream)
+    need_sb = int(B) * int(H_kv) * int(num_sb)
+    need_c = need_sb * 16
+    need_bh = int(B) * int(H_kv)
+    key = (dev_idx, stream_ptr)
+    ws = _PACK_WORKSPACES.get(key)
+    if ws is None or ws["cap_sb"] < need_sb or ws["cap_bh"] < need_bh:
+        cap_sb = max(need_sb, ws["cap_sb"] if ws is not None else 0)
+        cap_c = cap_sb * 16
+        cap_bh = max(need_bh, ws["cap_bh"] if ws is not None else 0)
+        fresh = {
+            "cap_sb": cap_sb,
+            "cap_bh": cap_bh,
+            "perm_raw": torch.empty((cap_sb * 512,), device=device, dtype=torch.uint16),
+            "stats_raw": torch.empty((cap_c * 3,), device=device, dtype=torch.float32),
+            "vtot_raw": torch.empty((cap_c,), device=device, dtype=torch.float32),
+            "zero_bh": torch.zeros((cap_bh,), device=device, dtype=torch.float32),
+        }
+        if not torch.cuda.is_current_stream_capturing():
+            _PACK_WORKSPACES[key] = fresh
+        ws = fresh
+    return {
+        "perm_buf": ws["perm_raw"][: need_sb * 512].view(B, H_kv, num_sb, 512),
+        "raw_stats": ws["stats_raw"][: need_c * 3].view(B, H_kv, num_sb * 16, 3),
+        "v_tot2": ws["vtot_raw"][:need_c].view(B, H_kv, num_sb * 16),
+        "zero_bh": ws["zero_bh"][:need_bh],
+    }
+
+
+def _select_splits(BH: int, C: int, T_ex: int, D: int = 128, num_sms: int = 188) -> Tuple[int, int, int, int]:
+    """
+    Returns (M1, M_far, ex_start_split, K_loc):
+      - When BH * (M_far + K_loc_dec) fits inside 1 SM wave, decouples exact-local onto
+        dedicated splits [M_far .. M_far + K_loc - 1] with 8 tokens/CTA (2 tok/warp).
+      - Otherwise overlaps exact-local onto tail splits [M_far - K_loc .. M_far - 1].
+    """
+    ctas_per_sm = 4 if D == 256 else 5
+    wave_ctas = num_sms * ctas_per_sm
+    max_far = max(1, (C + 3) // 4)
+    min_far = 1 if BH >= num_sms else (4 if BH >= (num_sms * 2) // 3 else 8)
+    m_far = min(max_far, max(min_far, wave_ctas // max(1, BH)))
+    m_far = min(m_far, num_sms)
+
+    if T_ex > 0:
+        k_loc_want = min(64, max(1, (T_ex + 7) // 8))
+        budget_k = min(384 - m_far, (wave_ctas // max(1, BH)) - m_far)
+        if budget_k >= 1:
+            k_loc_dec = min(k_loc_want, budget_k)
+            return m_far + k_loc_dec, m_far, m_far, k_loc_dec
+        k_loc_fb = max(1, (T_ex + 7) // 8) if BH <= 16 else max(1, (T_ex + 15) // 16)
+        k_loc = min(max(m_far, min(64, wave_ctas // max(1, BH))), k_loc_fb)
+        m1 = max(m_far, k_loc)
+        return m1, m_far, m1 - k_loc, k_loc
+    return m_far, m_far, m_far, 0
+
+
+def _get_workspace(device: torch.device, BH: int, G: int, D: int, C: int, M_splits: int, K_loc: int) -> dict:
+    dev_idx = device.index if device.index is not None else torch.cuda.current_device()
+    BH_cap = 1 << (max(1, int(BH)) - 1).bit_length()
+    key = (dev_idx, BH_cap, G, D)
+    ws = _WORKSPACES.get(key)
+    need_alloc = (
+        ws is None
+        or ws["C_cap"] < C
+        or ws["M_cap"] < M_splits
+        or ws["K_cap"] < K_loc
+    )
+    if need_alloc:
+        C_cap = max(C, (ws["C_cap"] if ws else 0), 512)
+        M_cap = max(M_splits, (ws["M_cap"] if ws else 0), 256)
+        K_cap = max(K_loc, (ws["K_cap"] if ws else 0), 64)
+        ws = {
+            "BH_cap": BH_cap,
+            "C_cap": C_cap,
+            "M_cap": M_cap,
+            "K_cap": K_cap,
+            "q_g": torch.empty((BH_cap, 8, D), device=device, dtype=torch.float16),
+            "q_norm": torch.empty((BH_cap, 8), device=device, dtype=torch.float32),
+            "m_chunk": torch.empty((BH_cap, G, M_cap), device=device, dtype=torch.float32),
+            "l_chunk": torch.empty((BH_cap, G, M_cap), device=device, dtype=torch.float32),
+            "u_chunk": torch.empty((BH_cap, G, M_cap), device=device, dtype=torch.float32),
+            "m_ex": torch.empty((BH_cap, K_cap, G), device=device, dtype=torch.float32),
+            "l_ex": torch.empty((BH_cap, K_cap, G), device=device, dtype=torch.float32),
+            "o_ex": torch.empty((BH_cap, K_cap, G, D), device=device, dtype=torch.float32),
+            "meta": torch.empty((BH_cap, C_cap, G, 4), device=device, dtype=torch.float32),
+            "q_u8": torch.empty((BH_cap, C_cap, G, 32), device=device, dtype=torch.uint8),
+            "head_stats": torch.empty((BH_cap, 8, 4), device=device, dtype=torch.float32),
+            "head_om": torch.empty((BH_cap, 8), device=device, dtype=torch.float32),
+            "l_acc": torch.empty((BH_cap, 16, G), device=device, dtype=torch.float32),
+            "o_acc": torch.empty((BH_cap, 16, G, D), device=device, dtype=torch.float32),
+            "tier_cnt": torch.zeros((4,), device=device, dtype=torch.int64),
+        }
+        _WORKSPACES[key] = ws
+    return ws
+
+
+def _tensor_byte_span(t: torch.Tensor, B: int, H_kv: int, T_ex: int, D: int, tok_off: int = 0) -> Tuple[int, int]:
+    """Conservative [lo, hi) byte span touched across (b, h, tok_off .. tok_off+T_ex-1, 0..D-1)."""
+    esz = t.element_size()
+    base = t.data_ptr() + tok_off * t.stride(2) * esz
+    max_off = (
+        (B - 1) * t.stride(0)
+        + (H_kv - 1) * t.stride(1)
+        + (T_ex - 1) * t.stride(2)
+        + (D - 1) * t.stride(3)
+    ) * esz
+    return (base, base + max_off + esz)
+
+
+def _assert_disjoint_slices(
+    a: torch.Tensor, a_off: int, b: torch.Tensor, b_off: int,
+    B: int, H_kv: int, T_ex: int, D: int, label: str,
+) -> None:
+    """Verify no byte overlap (exact per-(b, h) token range check when sharing storage)."""
+    if a.untyped_storage().data_ptr() != b.untyped_storage().data_ptr():
+        return
+    a_lo, a_hi = _tensor_byte_span(a, B, H_kv, T_ex, D, a_off)
+    b_lo, b_hi = _tensor_byte_span(b, B, H_kv, T_ex, D, b_off)
+    if a_hi <= b_lo or b_hi <= a_lo:
+        return
+    esz = a.element_size()
+    for bi in range(B):
+        for hi in range(H_kv):
+            p_a = a.data_ptr() + (bi * a.stride(0) + hi * a.stride(1) + a_off * a.stride(2)) * esz
+            e_a = p_a + ((T_ex - 1) * a.stride(2) + D) * esz
+            p_b = b.data_ptr() + (bi * b.stride(0) + hi * b.stride(1) + b_off * b.stride(2)) * esz
+            e_b = p_b + ((T_ex - 1) * b.stride(2) + D) * esz
+            if not (e_a <= p_b or e_b <= p_a):
+                raise AssertionError(
+                    f"transform_exact_v3_cutedsl: overlapping memory between {label} at (b={bi}, h={hi}): "
+                    f"[{p_a:#x}, {e_a:#x}) vs [{p_b:#x}, {e_b:#x})"
+                )
+
+
+def _get_bisect_ax_raw(D: int, lam_v: float, phase_cluster: bool, use_stride: bool, device: torch.device) -> torch.Tensor:
+    key = (D, lam_v > 0.0, bool(phase_cluster), bool(use_stride), device)
+    ax = _BISECT_AX_RAW_CACHE.get(key)
+    if ax is None:
+        import isometric_cascade_attn as _ica
+        Df = (2 * D) if lam_v > 0.0 else D
+        base = _ica.get_bisect_axis(Df, device).squeeze(-1).float().contiguous()
+        ax_k = base[:D] if phase_cluster else _ica._rot_inv(base[:D].view(1, 1, 1, D), use_stride).reshape(D)
+        if lam_v > 0.0:
+            ax_v = _ica._rot_inv(base[D:].view(1, 1, 1, D), use_stride).reshape(D)
+            ax = torch.cat([ax_k, ax_v], dim=0).float().contiguous()
+        else:
+            ax = ax_k.float().contiguous()
+        _BISECT_AX_RAW_CACHE[key] = ax
+    return ax
+
+
+def concat_cells_v3_cutedsl(old_c: dict, new_c: dict) -> dict:
+    return {
+        "is_v3_cuda": True,
+        "plane_p1": torch.cat([old_c["plane_p1"], new_c["plane_p1"]], dim=2),
+        "cell_stats": torch.cat([old_c["cell_stats"], new_c["cell_stats"]], dim=2),
+        "plane_mo": torch.cat([old_c["plane_mo"], new_c["plane_mo"]], dim=2),
+        "plane_v": torch.cat([old_c["plane_v"], new_c["plane_v"]], dim=2),
+        "s_V": torch.cat([old_c["s_V"], new_c["s_V"]], dim=2),
+        "plane_k_lsb": torch.cat([old_c["plane_k_lsb"], new_c["plane_k_lsb"]], dim=2),
+        "v_ref_state": new_c["v_ref_state"],
+    }
 
 # ============================================================================
 # Frozen KERNEL_ABI.md Constants & Device Helpers
@@ -4750,7 +4914,7 @@ def _get_merge_kernel(device_idx: int, D: int):
 
 
 # ============================================================================
-# Host-Side Dispatch API (Drop-In Parity with cuda_isocast_kernels.py)
+# Host-Side Dispatch API (Exact KERNEL_ABI.md Parity)
 # ============================================================================
 
 @torch.no_grad()
@@ -4990,7 +5154,7 @@ def bisect_and_pack_v3_cutedsl(
     phase_cluster: bool = True,
     stride_m: int = 1,
     v_ref_state: Optional[Tuple[torch.Tensor, int]] = None,
-    pool: Optional[_cik.PagedIsoCastPool] = None,
+    pool: Optional["PagedIsoCastPool"] = None,
     page_table: Optional[torch.Tensor] = None,
     page_off: int = 0,
     out_sum_buf: Optional[torch.Tensor] = None,
@@ -5177,19 +5341,196 @@ def _prewarm_bisect_pack_cutedsl(D: int, lam_v: float, phase_cluster: bool, use_
 bisect_and_pack_v3_cutedsl._prewarm = _prewarm_bisect_pack_cutedsl
 
 
-class PagedIsoCastPool(_cik.PagedIsoCastPool):
-    """CuTeDSL subclass of PagedIsoCastPool (shares layout/alloc/grow/free; uses CuTeDSL pack_into_pages)."""
+class PagedIsoCastPool:
+    """
+    128 B-aligned plane-major physical KV page pool for IsoCast v3 multi-request serving.
+    Page granularity = 1 super-block = 16 cells = 512 tokens (exact causal packing unit;
+    100% prefix-cache shareable across requests sharing a common prefix).
+    """
+    PAGE_CELLS = 16
+    PAGE_TOKENS = 512
+
+    def __init__(self, num_pages: int, H_kv: int, D: int, device: torch.device, allow_grow: bool = True):
+        assert D in (64, 128, 256) and num_pages > 0 and H_kv > 0
+        self.num_pages = int(num_pages)
+        self.H_kv = int(H_kv)
+        self.D = int(D)
+        self.device = device
+        self.allow_grow = bool(allow_grow)
+        p1_stride = 2 * D + 8 * D + 64 + 64
+        self.plane_p1 = torch.empty((num_pages, H_kv, 16, p1_stride), device=device, dtype=torch.uint8)
+        self.cell_stats = torch.empty((num_pages, H_kv, 16, 4), device=device, dtype=torch.float16)
+        self.plane_mo = torch.empty((num_pages, H_kv, 16, D), device=device, dtype=torch.bfloat16)
+        self.plane_v = torch.empty((num_pages, H_kv, 16, D // 16, 2, 32), device=device, dtype=torch.int32)
+        self.s_V = torch.empty((num_pages, H_kv, 16, 32), device=device, dtype=torch.float16)
+        self.plane_k_lsb = torch.empty((num_pages, H_kv, 16, 2, D // 32, 32), device=device, dtype=torch.int32)
+        self._free = list(range(num_pages - 1, -1, -1))
+        self._free_set = set(self._free)
+        self._generation = 0
 
     @classmethod
-    def from_views(cls, plane_p1, cell_stats, plane_mo, plane_v, s_V, plane_k_lsb) -> "PagedIsoCastPool":
-        obj = super().from_views(plane_p1, cell_stats, plane_mo, plane_v, s_V, plane_k_lsb)
-        obj.__class__ = cls
+    def from_views(
+        cls,
+        plane_p1: torch.Tensor,
+        cell_stats: torch.Tensor,
+        plane_mo: torch.Tensor,
+        plane_v: torch.Tensor,
+        s_V: torch.Tensor,
+        plane_k_lsb: torch.Tensor,
+    ) -> "PagedIsoCastPool":
+        """Zero-copy static PagedIsoCastPool backed by contiguous slice views of a unified multi-layer pool."""
+        num_pages = int(plane_p1.shape[0])
+        H_kv = int(plane_p1.shape[1])
+        D = int(plane_mo.shape[3])
+        dev = plane_p1.device
+        p1_stride = 2 * D + 8 * D + 64 + 64
+        assert num_pages > 0 and H_kv > 0 and D in (64, 128, 256), f"Invalid view dims {(num_pages, H_kv, D)}"
+        expected = [
+            (plane_p1, (num_pages, H_kv, 16, p1_stride), torch.uint8),
+            (cell_stats, (num_pages, H_kv, 16, 4), torch.float16),
+            (plane_mo, (num_pages, H_kv, 16, D), torch.bfloat16),
+            (plane_v, (num_pages, H_kv, 16, D // 16, 2, 32), torch.int32),
+            (s_V, (num_pages, H_kv, 16, 32), torch.float16),
+            (plane_k_lsb, (num_pages, H_kv, 16, 2, D // 32, 32), torch.int32),
+        ]
+        for t, shp, dt in expected:
+            assert t.device == dev and t.dtype == dt and tuple(t.shape) == shp and t.is_contiguous(), (
+                f"from_views plane mismatch: got {tuple(t.shape)} {t.dtype} {t.device} contig={t.is_contiguous()}, "
+                f"expected {shp} {dt} {dev}"
+            )
+        obj = cls.__new__(cls)
+        obj.num_pages = num_pages
+        obj.H_kv = H_kv
+        obj.D = D
+        obj.device = dev
+        obj.allow_grow = False
+        obj.plane_p1 = plane_p1
+        obj.cell_stats = cell_stats
+        obj.plane_mo = plane_mo
+        obj.plane_v = plane_v
+        obj.s_V = s_V
+        obj.plane_k_lsb = plane_k_lsb
+        obj._free = list(range(obj.num_pages - 1, -1, -1))
+        obj._free_set = set(obj._free)
+        obj._generation = 0
         return obj
 
     def slice_view(self, start_page: int, num_pages: int) -> "PagedIsoCastPool":
-        obj = super().slice_view(start_page, num_pages)
-        obj.__class__ = type(self)
-        return obj
+        start_page = int(start_page)
+        num_pages = int(num_pages)
+        end_page = start_page + num_pages
+        assert num_pages > 0 and 0 <= start_page and end_page <= self.num_pages, (
+            f"Invalid slice_view({start_page}, {num_pages}) for pool with {self.num_pages} pages"
+        )
+        return type(self).from_views(
+            self.plane_p1[start_page:end_page],
+            self.cell_stats[start_page:end_page],
+            self.plane_mo[start_page:end_page],
+            self.plane_v[start_page:end_page],
+            self.s_V[start_page:end_page],
+            self.plane_k_lsb[start_page:end_page],
+        )
+
+    def nbytes(self) -> int:
+        return sum(
+            t.numel() * t.element_size()
+            for t in (self.plane_p1, self.cell_stats, self.plane_mo, self.plane_v, self.s_V, self.plane_k_lsb)
+        )
+
+    def bytes_per_page(self) -> int:
+        return self.nbytes() // self.num_pages
+
+    def active_nbytes(self, num_used_pages: int) -> int:
+        return int(num_used_pages) * self.bytes_per_page()
+
+    @torch.no_grad()
+    def grow(self, new_num_pages: int) -> None:
+        """Geometrically grow pool capacity in-place (amortized O(1)), preserving physical page indices."""
+        if not self.allow_grow:
+            raise RuntimeError(
+                f"Static PagedIsoCastPool (allow_grow=False, num_pages={self.num_pages}) cannot grow to {new_num_pages}"
+            )
+        new_num_pages = int(new_num_pages)
+        assert new_num_pages > self.num_pages, f"grow requires new_num_pages > {self.num_pages}, got {new_num_pages}"
+        old_n = self.num_pages
+        attrs = ("plane_p1", "cell_stats", "plane_mo", "plane_v", "s_V", "plane_k_lsb")
+        new_tensors = {}
+        for attr in attrs:
+            old_t = getattr(self, attr)
+            new_t = torch.empty((new_num_pages, *old_t.shape[1:]), device=self.device, dtype=old_t.dtype)
+            new_t[:old_n].copy_(old_t)
+            new_tensors[attr] = new_t
+        for attr, new_t in new_tensors.items():
+            setattr(self, attr, new_t)
+        added = list(range(new_num_pages - 1, old_n - 1, -1))
+        self._free.extend(added)
+        self._free_set.update(added)
+        self.num_pages = new_num_pages
+        self._generation += 1
+
+    def alloc_pages(self, n: int) -> list:
+        n = int(n)
+        assert n >= 0, f"alloc_pages requires n >= 0, got {n}"
+        if n > len(self._free):
+            raise RuntimeError(f"PagedIsoCastPool OOM: requested {n} pages, only {len(self._free)} free")
+        out = [self._free.pop() for _ in range(n)]
+        self._free_set.difference_update(out)
+        return out
+
+    def free_pages(self, page_ids) -> None:
+        """Return physical page IDs to the free list atomically (caller/BlockManager manages prefix refcounts)."""
+        to_free = []
+        seen = set()
+        for pid in page_ids:
+            p = int(pid)
+            assert 0 <= p < self.num_pages, f"Invalid page_id {p} (num_pages={self.num_pages})"
+            assert p not in self._free_set and p not in seen, f"Double-free of physical page_id {p}"
+            seen.add(p)
+            to_free.append(p)
+        self._free.extend(to_free)
+        self._free_set.update(to_free)
+
+    @torch.no_grad()
+    def write_packed_cells(self, cells: dict, page_ids, batch_idx: int = 0) -> None:
+        """Scatter contiguous [B, H_kv, num_sb*16, ...] packed cells for one request into physical pages."""
+        assert cells.get("is_v3_cuda") and not cells.get("is_v3_paged"), (
+            "write_packed_cells requires contiguous SM120 v3 packed cells"
+        )
+        assert cells["plane_p1"].device == self.device
+        assert cells["plane_p1"].shape[1] == self.H_kv and cells["plane_mo"].shape[3] == self.D
+        C = int(cells["plane_p1"].shape[2])
+        assert C % 16 == 0
+        num_sb = C // 16
+        assert len(page_ids) == num_sb, f"Expected {num_sb} page_ids, got {len(page_ids)}"
+        if num_sb == 0:
+            return
+        seen = set()
+        pids_int = []
+        for pid in page_ids:
+            p = int(pid)
+            assert 0 <= p < self.num_pages, f"Invalid page_id {p} (num_pages={self.num_pages})"
+            assert p not in seen, f"Duplicate target page_id {p} in write_packed_cells"
+            seen.add(p)
+            pids_int.append(p)
+        H, D = self.H_kv, self.D
+        p0 = pids_int[0]
+        is_contig = all(pids_int[i] == p0 + i for i in range(num_sb))
+        if is_contig:
+            sl = slice(p0, p0 + num_sb)
+            self.plane_p1[sl].copy_(cells["plane_p1"][batch_idx].view(H, num_sb, 16, -1).transpose(0, 1))
+            self.cell_stats[sl].copy_(cells["cell_stats"][batch_idx].view(H, num_sb, 16, 4).transpose(0, 1))
+            self.plane_mo[sl].copy_(cells["plane_mo"][batch_idx].view(H, num_sb, 16, D).transpose(0, 1))
+            self.plane_v[sl].copy_(cells["plane_v"][batch_idx].view(H, num_sb, 16, D // 16, 2, 32).transpose(0, 1))
+            self.s_V[sl].copy_(cells["s_V"][batch_idx].view(H, num_sb, 16, 32).transpose(0, 1))
+            self.plane_k_lsb[sl].copy_(cells["plane_k_lsb"][batch_idx].view(H, num_sb, 16, 2, D // 32, 32).transpose(0, 1))
+            return
+        idx = torch.tensor(pids_int, device=self.device, dtype=torch.long)
+        self.plane_p1[idx] = cells["plane_p1"][batch_idx].view(H, num_sb, 16, -1).transpose(0, 1)
+        self.cell_stats[idx] = cells["cell_stats"][batch_idx].view(H, num_sb, 16, 4).transpose(0, 1)
+        self.plane_mo[idx] = cells["plane_mo"][batch_idx].view(H, num_sb, 16, D).transpose(0, 1)
+        self.plane_v[idx] = cells["plane_v"][batch_idx].view(H, num_sb, 16, D // 16, 2, 32).transpose(0, 1)
+        self.s_V[idx] = cells["s_V"][batch_idx].view(H, num_sb, 16, 32).transpose(0, 1)
+        self.plane_k_lsb[idx] = cells["plane_k_lsb"][batch_idx].view(H, num_sb, 16, 2, D // 32, 32).transpose(0, 1)
 
     @torch.no_grad()
     def pack_into_pages(
@@ -5247,7 +5588,7 @@ def bisect_and_pack_paged_v3_cutedsl(
     stride_m: int = 1,
     v_ref_state: Optional[Tuple[torch.Tensor, int]] = None,
     extra_pages_per_req: int = 4,
-    pool: Optional[_cik.PagedIsoCastPool] = None,
+    pool: Optional["PagedIsoCastPool"] = None,
 ) -> dict:
     """Zero-copy fused bisect + direct-to-PagedIsoCastPool pack (pure CuTeDSL)."""
     B, H_kv, far_span, D = k_far_raw.shape
@@ -5297,9 +5638,80 @@ def bisect_and_pack_paged_v3_cutedsl(
 
 @torch.no_grad()
 def init_paged_cells_v3_cutedsl(initial_cells: dict, extra_pages_per_req: int = 4) -> dict:
-    """Wrap packed SM120 v3 cells into a CuTeDSL PagedIsoCastPool for amortized O(1) super-block closure."""
-    store = _cik.init_paged_cells_v3_cuda(initial_cells, extra_pages_per_req=extra_pages_per_req)
-    store["pool"].__class__ = PagedIsoCastPool
+    """Wrap packed SM120 v3 cells into a PagedIsoCastPool for amortized O(1) super-block closure."""
+    assert initial_cells.get("is_v3_cuda") and not initial_cells.get("is_v3_paged"), (
+        "init_paged_cells_v3_cutedsl requires contiguous SM120 v3 cells"
+    )
+    p1 = initial_cells["plane_p1"]
+    B, H_kv, C = int(p1.shape[0]), int(p1.shape[1]), int(p1.shape[2])
+    D = int(initial_cells["plane_mo"].shape[3])
+    assert C % 16 == 0
+    num_sb = C // 16
+    extra = max(1, int(extra_pages_per_req))
+    cap_per_req = num_sb + extra
+    device = p1.device
+
+    pool = PagedIsoCastPool(num_pages=B * cap_per_req, H_kv=H_kv, D=D, device=device)
+    page_table = torch.zeros((B, cap_per_req), device=device, dtype=torch.int32)
+    for b in range(B):
+        if num_sb > 0:
+            pids = pool.alloc_pages(num_sb)
+            pool.write_packed_cells(initial_cells, pids, batch_idx=b)
+            p0 = pids[0]
+            if all(pids[i] == p0 + i for i in range(num_sb)):
+                page_table[b, :num_sb] = torch.arange(p0, p0 + num_sb, device=device, dtype=torch.int32)
+            else:
+                page_table[b, :num_sb] = torch.tensor(pids, device=device, dtype=torch.int32)
+    return {
+        "is_v3_cuda": True,
+        "is_v3_paged": True,
+        "pool": pool,
+        "page_table": page_table,
+        "num_cells_dev": torch.full((B,), C, device=device, dtype=torch.int32),
+        "B": B,
+        "num_sb": num_sb,
+        "used_pages": B * num_sb,
+        "v_ref_state": initial_cells["v_ref_state"],
+    }
+
+
+@torch.no_grad()
+def append_paged_cells_v3_cutedsl(store: dict, new_cells: dict) -> dict:
+    """Append newly closed super-block(s) into PagedIsoCastPool in amortized O(1) via geometric doubling."""
+    assert store.get("is_v3_paged") and new_cells.get("is_v3_cuda") and not new_cells.get("is_v3_paged")
+    p1 = new_cells["plane_p1"]
+    B, _, C_new = int(p1.shape[0]), int(p1.shape[1]), int(p1.shape[2])
+    assert B == store["B"] and C_new % 16 == 0
+    add_sb = C_new // 16
+    if add_sb == 0:
+        return store
+    pool: PagedIsoCastPool = store["pool"]
+    old_sb = int(store["num_sb"])
+    new_sb = old_sb + add_sb
+    need_pages = int(store["used_pages"]) + B * add_sb
+    if B * add_sb > len(pool._free):
+        pool.grow(max(pool.num_pages * 2, pool.num_pages + B * add_sb))
+    pt = store["page_table"]
+    if new_sb > pt.shape[1]:
+        new_cap = max(pt.shape[1] * 2, new_sb)
+        new_pt = torch.zeros((B, new_cap), device=pool.device, dtype=torch.int32)
+        new_pt[:, :old_sb].copy_(pt[:, :old_sb])
+        pt = new_pt
+        store["page_table"] = pt
+    for b in range(B):
+        pids = pool.alloc_pages(add_sb)
+        pool.write_packed_cells(new_cells, pids, batch_idx=b)
+        p0 = pids[0]
+        if add_sb == 1:
+            pt[b, old_sb : old_sb + 1].fill_(p0)
+        elif all(pids[i] == p0 + i for i in range(add_sb)):
+            pt[b, old_sb:new_sb] = torch.arange(p0, p0 + add_sb, device=pool.device, dtype=torch.int32)
+        else:
+            pt[b, old_sb:new_sb] = torch.tensor(pids, device=pool.device, dtype=torch.int32)
+    store["num_sb"] = new_sb
+    store["used_pages"] = need_pages
+    store["num_cells_dev"].fill_(new_sb * 16)
+    store["v_ref_state"] = new_cells["v_ref_state"]
     return store
 
 
@@ -5554,9 +5966,6 @@ def cutedsl_v3_decode(
         _LAST_TIER_TENSOR = ws["tier_cnt"]
         _LAST_TOTAL_CELLS = BH * C
         _LAST_TOTAL_CELLS_TENSOR = None
-        _cik._LAST_TIER_TENSOR = _LAST_TIER_TENSOR
-        _cik._LAST_TOTAL_CELLS = _LAST_TOTAL_CELLS
-        _cik._LAST_TOTAL_CELLS_TENSOR = None
 
     if out_buf is not None:
         assert out_buf.device == device and out_buf.shape == (B, 1, H_q, D) and out_buf.dtype == torch.bfloat16 and out_buf.is_contiguous() and out_buf.data_ptr() % 4 == 0
@@ -5600,7 +6009,7 @@ def cutedsl_v3_paged_decode(
     q_raw: torch.Tensor,
     k_ex: torch.Tensor,
     v_ex: torch.Tensor,
-    pool: _cik.PagedIsoCastPool,
+    pool: PagedIsoCastPool,
     page_table: torch.Tensor,
     num_cells_per_req: torch.Tensor,
     t_ex_per_req: torch.Tensor,
@@ -5694,9 +6103,6 @@ def cutedsl_v3_paged_decode(
         _LAST_TIER_TENSOR = ws["tier_cnt"]
         _LAST_TOTAL_CELLS = 0
         _LAST_TOTAL_CELLS_TENSOR = num_cells_per_req.sum(dtype=torch.int64) * H_kv
-        _cik._LAST_TIER_TENSOR = _LAST_TIER_TENSOR
-        _cik._LAST_TOTAL_CELLS = 0
-        _cik._LAST_TOTAL_CELLS_TENSOR = _LAST_TOTAL_CELLS_TENSOR
 
     if out_buf is not None:
         assert out_buf.device == device and out_buf.shape == (B, 1, H_q, D) and out_buf.dtype == torch.bfloat16 and out_buf.is_contiguous() and out_buf.data_ptr() % 4 == 0
@@ -5773,7 +6179,7 @@ def prewarm_cutedsl_kernels(device: torch.device, dims: Tuple[int, ...] = (128,)
             _get_pass2_kernel(dev_idx, D, paged=True)
 
 
-# Drop-in aliases matching cuda_isocast_kernels.py function names
+# Drop-in aliases for legacy *_cuda function names
 compute_sb0_gauge_v3_cuda = compute_sb0_gauge_v3_cutedsl
 transform_exact_v3_cuda = transform_exact_v3_cutedsl
 pack_cells_v3_cuda = pack_cells_v3_cutedsl
@@ -5806,8 +6212,8 @@ def register_cutedsl_v3_fns() -> None:
 
 @contextmanager
 def use_cutedsl_backend(patch_paged_engine: bool = True):
-    """Context manager enabling CuTeDSL IsoCast in isometric_cascade_attn and (optionally) PagedIsoCastEngine
-    without modifying any existing repository files."""
+    """Context manager ensuring pure-CuTeDSL IsoCast is registered in isometric_cascade_attn
+    and restoring prior registration state on exit."""
     import isometric_cascade_attn as _ica
     prev_ica = (
         _ica._CUDA_V3_PACK_FN,
@@ -5822,22 +6228,7 @@ def use_cutedsl_backend(patch_paged_engine: bool = True):
         _ica._CUDA_V3_BISECT_PACK_PAGED_FN,
         _ica.CFG.use_cuda_v3,
     )
-    cik_attrs = (
-        "compute_sb0_gauge_v3_cuda",
-        "transform_exact_v3_cuda",
-        "pack_cells_v3_cuda",
-        "bisect_and_pack_v3_cuda",
-        "bisect_and_pack_paged_v3_cuda",
-        "cuda_v3_decode",
-        "cuda_v3_paged_decode",
-        "PagedIsoCastPool",
-        "get_last_tier_fractions",
-    )
-    prev_cik = {name: getattr(_cik, name) for name in cik_attrs} if patch_paged_engine else None
     register_cutedsl_v3_fns()
-    if patch_paged_engine:
-        for name in cik_attrs:
-            setattr(_cik, name, globals()[name])
     try:
         yield
     finally:
@@ -5850,7 +6241,10 @@ def use_cutedsl_backend(patch_paged_engine: bool = True):
             bisect_pack_paged_fn=prev_ica[9],
         )
         _ica.CFG.use_cuda_v3 = prev_ica[10]
-        if prev_cik is not None:
-            for name, val in prev_cik.items():
-                setattr(_cik, name, val)
+
+
+try:
+    register_cutedsl_v3_fns()
+except Exception:
+    pass
 

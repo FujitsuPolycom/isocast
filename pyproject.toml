@@ -12,13 +12,11 @@ dependencies = [
     "numpy>=1.26",
     "torch>=2.6",
     "triton>=3.2",
-]
-
-[project.optional-dependencies]
-cutedsl = [
     "nvidia-cutlass-dsl>=4.4",
     "cuda-bindings>=12.8",
 ]
+
+[project.optional-dependencies]
 eval = [
     "transformers>=4.50",
     "huggingface-hub>=0.25",
@@ -29,13 +27,12 @@ plots = [
     "matplotlib>=3.8",
 ]
 all = [
-    "isocast[cutedsl,eval,plots]",
+    "isocast[eval,plots]",
 ]
 
 [tool.setuptools]
 py-modules = [
     "isometric_cascade_attn",
-    "cuda_isocast_kernels",
     "isocast_cutedsl",
     "paged_isocast_engine",
 ]

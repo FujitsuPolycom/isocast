@@ -350,7 +350,7 @@ class CascadeConfig:
 
     # Execution flags
     use_triton_decode: bool = False   # Enabled automatically when triton_cascade_kernels is imported (v2 ABI)
-    use_cuda_v3: bool = False         # Enabled automatically when cuda_isocast_kernels is imported (v3 SM120 ABI)
+    use_cuda_v3: bool = False         # Enabled automatically when isocast_cutedsl is imported (v3 SM120 ABI)
     fast_prefill: bool = True         # Exact Flash/SDPA prefill + pack when use_cache=True
     use_async_prefill_pack: bool = False # Optional secondary CUDA stream overlap (default False: avoids L2 contention at 32K-96K)
     verify_cache_fp: bool = False     # True adds torch.equal GPU sync on DynamicCache decode
@@ -886,7 +886,7 @@ if HAS_HF_CACHE:
                 and D_k == D_v
             ):
                 raise RuntimeError(
-                    "CascadeCache requires either the SM120 CUDA v3 backend (import cuda_isocast_kernels, "
+                    "CascadeCache requires either the SM120 CuTeDSL v3 backend (import isocast_cutedsl, "
                     "CFG.use_cuda_v3=True, CFG.v3_cuda_abi_exact()) or the legacy v2 Triton decode ABI "
                     "(CFG.set_math_version('v2'), CFG.use_triton_decode=True), plus CFG.fast_prefill=True, "
                     "CUDA, cell_size=32, D in {64,128,256}. Otherwise use DynamicCache."
