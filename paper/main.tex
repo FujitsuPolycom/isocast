@@ -311,8 +311,8 @@ Each sequence keeps a small uncompressed window $\mathcal{E}$ (the first $S_{\te
     \draw[arr] (p1.east) -- (p2.west);
 
     % Bottom row: Four tiers fed by Pass 1 -> Pass 2
-    \node[tierbox, minimum width=3.60cm] (t0) at (0.20, -1.78) {
-      \textcolor{accentdark}{\textbf{Prune}} {\color{muted}(55.6\% at 256K)}\\
+    \node[tierbox, dashed, fill=cardbg!55, minimum width=3.60cm] (t0) at (0.20, -1.78) {
+      \textcolor{muted}{\textbf{Prune}} {\color{muted}(55.6\% at 256K)}\\
       Pass 2: \textbf{none} (44.2 B/tok total)
     };
     \node[tierbox, minimum width=3.75cm] (t1) at (4.10, -1.78) {
@@ -333,6 +333,10 @@ Each sequence keeps a small uncompressed window $\mathcal{E}$ (the first $S_{\te
     \draw[->, line width=0.65pt, draw=muted] (8.40, -1.03) -| (t1.north);
     \draw[->, line width=0.65pt, draw=muted] (8.40, -1.03) -| (t2.north);
     \draw[->, line width=0.65pt, draw=muted] (8.40, -1.03) -| (t3.north);
+
+    % Prune termination cue
+    \draw[line width=0.6pt, draw=muted, dashed] (t0.south) -- (0.20, -2.28);
+    \node[font=\sffamily\scriptsize, text=muted, inner sep=1pt] at (0.20, -2.42) {$\times$ dropped (skipped in Pass 2)};
 
     % Active tiers -> Pass 2 & Merge
     \draw[line width=0.65pt, draw=accentdark] (t1.south) -- (4.10, -2.42) -- (14.48, -2.42);
