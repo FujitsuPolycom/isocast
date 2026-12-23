@@ -2359,16 +2359,19 @@ def isometric_cascade_forward(
                 + n_t2 * t2_extra_bytes
             )
 
-            if mono_mask.any():
-                mono_max = torch.where(mono_mask, cell_lse, m_run).amax(dim=-1, keepdim=True)
-                m_new = torch.maximum(m_run, mono_max)
+            prn_or_mono = prune_mask | mono_mask
+            if prn_or_mono.any():
+                pm_max = torch.where(prn_or_mono, cell_lse, m_run).amax(dim=-1, keepdim=True)
+                m_new = torch.maximum(m_run, pm_max)
                 fix = torch.exp(m_run - m_new)
                 l_run = l_run * fix
                 acc_run = acc_run * fix
                 m_run = m_new
-                w_mono = torch.where(mono_mask, torch.exp((cell_lse - m_run).clamp(min=-80.0)), torch.zeros_like(cell_lse))
-                l_run = l_run + w_mono.sum(dim=-1, keepdim=True)
-                acc_run = acc_run + torch.matmul(w_mono, v_mean)
+                w_pm = torch.where(prn_or_mono, torch.exp((cell_lse - m_run).clamp(min=-80.0)), torch.zeros_like(cell_lse))
+                l_run = l_run + w_pm.sum(dim=-1, keepdim=True)
+                if mono_mask.any():
+                    w_mono = torch.where(mono_mask, w_pm, torch.zeros_like(w_pm))
+                    acc_run = acc_run + torch.matmul(w_mono, v_mean)
 
             m_run, l_run, acc_run = _eval_sparse_active_ref(
                 t1_mask, t2_mask, q_g, s_cent, s_t1, cells, C, m_run, l_run, acc_run,

@@ -17,10 +17,13 @@ exact FP32 attention, and cross-path invariants (contiguous vs paged, fused vs n
      via `isometric_cascade_forward` against FP32 reference, plus auto-registration and `use_cutedsl_backend`.
   5. Production `PagedIsoCastEngine` multi-turn prefill + ragged `decode_batch` parity vs exact FP32 attention.
   6. CUDAGraph capture & replay for BOTH `cutedsl_v3_decode` and `cutedsl_v3_paged_decode`.
+  7. Pruned `tier == 0` cell softmax denominator mass & `return_lse` preservation (contig, paged,
+     `page_tiled`, high `m_ref - mg`, and PyTorch reference `isometric_cascade_forward`).
 """
 from __future__ import annotations
 
 import copy
+import math
 import torch
 import torch.nn.functional as F
 
@@ -74,7 +77,7 @@ def _exact_fp32_attn_and_lse(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, 
 
 @torch.no_grad()
 def test_gauge_and_transform_parity(dev: torch.device):
-    print("[1/6] Testing compute_sb0_gauge_v3_cutedsl & transform_exact_v3_cutedsl vs FP32 reference...", flush=True)
+    print("[1/7] Testing compute_sb0_gauge_v3_cutedsl & transform_exact_v3_cutedsl vs FP32 reference...", flush=True)
     torch.manual_seed(11)
     for (B, H_kv, G, D, d_rot, stride_m, use_q) in [
         (1, 4, 4, 64, 64, 1, True),
@@ -137,7 +140,7 @@ def test_gauge_and_transform_parity(dev: torch.device):
 
 @torch.no_grad()
 def test_pack_and_bisect_parity(dev: torch.device):
-    print("[2/6] Testing pack_cells, bisect_and_pack (contig/paged/cap_1cta), pool helpers...", flush=True)
+    print("[2/7] Testing pack_cells, bisect_and_pack (contig/paged/cap_1cta), pool helpers...", flush=True)
     torch.manual_seed(23)
     cfg = ica.CascadeConfig()
     cfg.set_preset("balanced")
@@ -228,7 +231,7 @@ def test_pack_and_bisect_parity(dev: torch.device):
 
 @torch.no_grad()
 def test_decode_and_paged_decode_parity(dev: torch.device):
-    print("[3/6] Testing cutedsl_v3_decode & cutedsl_v3_paged_decode (D=64/128/256, G=1/4/5/8, ragged, p2_step=4)...", flush=True)
+    print("[3/7] Testing cutedsl_v3_decode & cutedsl_v3_paged_decode (D=64/128/256, G=1/4/5/8, ragged, p2_step=4)...", flush=True)
     torch.manual_seed(37)
     cfg = ica.CascadeConfig()
 
@@ -453,7 +456,7 @@ def test_decode_and_paged_decode_parity(dev: torch.device):
 
 @torch.no_grad()
 def test_streaming_fp32_reference_parity(dev: torch.device):
-    print("[4/6] Testing streaming SB0 & SB closure + auto-registration & use_cutedsl_backend...", flush=True)
+    print("[4/7] Testing streaming SB0 & SB closure + auto-registration & use_cutedsl_backend...", flush=True)
     torch.manual_seed(55)
 
     class DummyMod(torch.nn.Module):
@@ -523,7 +526,7 @@ def test_streaming_fp32_reference_parity(dev: torch.device):
 
 @torch.no_grad()
 def test_paged_engine_e2e_cutedsl(dev: torch.device):
-    print("[5/6] Testing PagedIsoCastEngine multi-turn prefill + ragged decode_batch vs exact FP32 attention...", flush=True)
+    print("[5/7] Testing PagedIsoCastEngine multi-turn prefill + ragged decode_batch vs exact FP32 attention...", flush=True)
     torch.manual_seed(77)
     cfg = ica.CascadeConfig()
     cfg.set_preset("balanced")
@@ -573,7 +576,7 @@ def test_paged_engine_e2e_cutedsl(dev: torch.device):
 
 @torch.no_grad()
 def test_cudagraph_capture(dev: torch.device):
-    print("[6/6] Testing CUDAGraph capture & replay for BOTH cutedsl_v3_decode & cutedsl_v3_paged_decode...", flush=True)
+    print("[6/7] Testing CUDAGraph capture & replay for BOTH cutedsl_v3_decode & cutedsl_v3_paged_decode...", flush=True)
     torch.manual_seed(91)
     B, H_kv, G, D = 1, 4, 4, 128
     H_q = H_kv * G
@@ -625,6 +628,148 @@ def test_cudagraph_capture(dev: torch.device):
     print("  PASS: CUDAGraph capture & replay verified for both contiguous and paged decode.")
 
 
+@torch.no_grad()
+def test_pruned_cell_denominator_mass(dev: torch.device):
+    """Regression test: pruned tier==0 cells must retain Pass-1 coarse softmax denominator mass."""
+    print("[7/7] Testing tier==0 pruned-cell denominator mass preservation (contig, paged, page_tiled, high m_ref-mg, PyTorch ref)...", flush=True)
+    B, H_kv, G, D = 1, 1, 4, 128
+    H_q = H_kv * G
+    T_far, T_loc, C = 128, 128, 4
+    signs = torch.ones((D,), device=dev, dtype=torch.float32)
+
+    def _rot64(x: torch.Tensor) -> torch.Tensor:
+        h = (x.float() * signs).reshape(-1, 64)
+        st = 1
+        while st < 64:
+            h = h.view(-1, 64 // (2 * st), 2, st)
+            h = torch.stack([h[:, :, 0, :] + h[:, :, 1, :], h[:, :, 0, :] - h[:, :, 1, :]], dim=2).reshape(-1, 64)
+            st *= 2
+        return (h / 8.0).reshape(x.shape).to(torch.bfloat16).contiguous()
+
+    Q = torch.zeros((B, H_q, 1, D), device=dev, dtype=torch.bfloat16)
+    K_far = torch.zeros((B, H_kv, C, 32, D), device=dev, dtype=torch.bfloat16)
+    V_far = torch.zeros((B, H_kv, C, 32, D), device=dev, dtype=torch.bfloat16)
+    V_far[:, :, 1:, :, 0] = 1.0  # cell 0 has V=0 (pruned at eps=0.10), cells 1..3 have V=e0
+    K_loc = torch.zeros((B, H_kv, T_loc, D), device=dev, dtype=torch.bfloat16)
+    V_loc = torch.zeros((B, H_kv, T_loc, D), device=dev, dtype=torch.bfloat16)
+    V_loc[:, :, :, 0] = 1.0
+
+    K_far_g, V_far_g = _rot64(K_far), _rot64(V_far)
+    K_loc_g, V_loc_g = _rot64(K_loc), _rot64(V_loc)
+    cells = icd.pack_cells_v3_cutedsl(K_far_g, V_far_g, cells_per_sb=C)
+    expected_out = torch.zeros((B, 1, H_q, D), device=dev, dtype=torch.float32)
+    expected_out[:, :, :, 0] = 224.0 / 256.0  # 0.875
+    expected_lse = math.log(256.0)
+
+    # 7a. Contiguous decode at eps=0.0 and eps=0.10
+    for eps_val in (0.0, 0.10):
+        cfg = ica.CascadeConfig(eps=eps_val)
+        out, lse = icd.cutedsl_v3_decode(
+            Q, K_loc_g, V_loc_g, cells, C, signs, cfg, record_tiers=True, return_lse=True,
+        )
+        rel_err = (out.float() - expected_out).norm().item() / expected_out.norm().item()
+        lse_err = (lse.float() - expected_lse).abs().max().item()
+        tf = icd.get_last_tier_fractions()
+        assert rel_err < 1e-4 and lse_err < 1e-3, f"Contig eps={eps_val}: rel_err={rel_err}, lse_err={lse_err}"
+        if eps_val > 0.0:
+            assert tf[0] == 25.0, f"Expected 25% pruned at eps={eps_val}, got {tf}"
+
+    # 7b. Paged decode (page_tiled=False)
+    pool1 = icd.PagedIsoCastPool(num_pages=1, H_kv=H_kv, D=D, device=dev)
+    pool1.plane_p1[0, 0, :C].copy_(cells["plane_p1"][0, 0])
+    pool1.cell_stats[0, 0, :C].copy_(cells["cell_stats"][0, 0])
+    pool1.plane_mo[0, 0, :C].copy_(cells["plane_mo"][0, 0])
+    pool1.plane_v[0, 0, :C].copy_(cells["plane_v"][0, 0])
+    pool1.s_V[0, 0, :C].copy_(cells["s_V"][0, 0])
+    pool1.plane_k_lsb[0, 0, :C].copy_(cells["plane_k_lsb"][0, 0])
+    cfg10 = ica.CascadeConfig(eps=0.10)
+    out_p1, lse_p1 = icd.cutedsl_v3_paged_decode(
+        Q, K_loc_g, V_loc_g, pool1,
+        torch.zeros((1, 1), device=dev, dtype=torch.int32),
+        torch.full((1,), C, device=dev, dtype=torch.int32),
+        torch.full((1,), T_loc, device=dev, dtype=torch.int32),
+        C, signs, cfg10, record_tiers=True, return_lse=True,
+    )
+    assert (out_p1.float() - expected_out).norm().item() / expected_out.norm().item() < 1e-4
+    assert (lse_p1.float() - expected_lse).abs().max().item() < 1e-3
+    assert icd.get_last_tier_fractions()[0] == 25.0
+
+    # 7c. Paged decode (page_tiled=True: BH * pages >= 5 * 8 * SMs, hardware-independent)
+    B_pt, H_kv_pt, G_pt = 8, 8, 4
+    num_sms = icd._get_sm_count(dev.index if dev.index is not None else torch.cuda.current_device())
+    pages_pt = max(128, (5 * 8 * num_sms + (B_pt * H_kv_pt) - 1) // (B_pt * H_kv_pt))
+    C_pt = pages_pt * 16
+    K_pr = torch.zeros((1, H_kv_pt, 16, 32, D), device=dev, dtype=torch.bfloat16)
+    V_pr = torch.zeros((1, H_kv_pt, 16, 32, D), device=dev, dtype=torch.bfloat16)
+    V_pr[:, :, 4:, :, 0] = 1.0
+    c_pr = icd.pack_cells_v3_cutedsl(_rot64(K_pr), _rot64(V_pr), cells_per_sb=16)
+    pool_pt = icd.PagedIsoCastPool(num_pages=1, H_kv=H_kv_pt, D=D, device=dev)
+    for k_f in ("plane_p1", "cell_stats", "plane_mo", "plane_v", "s_V", "plane_k_lsb"):
+        getattr(pool_pt, k_f)[0].copy_(c_pr[k_f][0])
+    V_loc_pt = torch.zeros((B_pt, H_kv_pt, T_loc, D), device=dev, dtype=torch.bfloat16)
+    V_loc_pt[:, :, :, 0] = 1.0
+    out_pt, lse_pt = icd.cutedsl_v3_paged_decode(
+        torch.zeros((B_pt, H_kv_pt * G_pt, 1, D), device=dev, dtype=torch.bfloat16),
+        torch.zeros((B_pt, H_kv_pt, T_loc, D), device=dev, dtype=torch.bfloat16),
+        _rot64(V_loc_pt), pool_pt,
+        torch.zeros((B_pt, pages_pt), device=dev, dtype=torch.int32),
+        torch.full((B_pt,), C_pt, device=dev, dtype=torch.int32),
+        torch.full((B_pt,), T_loc, device=dev, dtype=torch.int32),
+        C_pt, signs, cfg10, record_tiers=True, return_lse=True,
+    )
+    exp_pt = torch.zeros((B_pt, 1, H_kv_pt * G_pt, D), device=dev, dtype=torch.float32)
+    exp_pt[:, :, :, 0] = (pages_pt * 12 * 32 + T_loc) / (pages_pt * 16 * 32 + T_loc)
+    assert (out_pt.float() - exp_pt).norm().item() / exp_pt.norm().item() < 2e-3
+    assert (lse_pt.float() - math.log(pages_pt * 16 * 32 + T_loc)).abs().max().item() < 5e-3
+    assert abs(icd.get_last_tier_fractions()[0] - 25.0) < 1e-3
+
+    # 7d. High-radius m_ref - mg > 30 edge case (ensures no premature ell - m_ref cutoff!)
+    Q_hi = torch.zeros((B, H_q, 1, D), device=dev, dtype=torch.bfloat16)
+    Q_hi[:, :, :, 0] = 20.0
+    Q_hi[:, :, :, 1] = -20.0
+    K_hi = torch.zeros((B, H_kv, C, 32, D), device=dev, dtype=torch.bfloat16)
+    K_hi[:, :, 3, :, 0] = -12.0
+    K_hi[:, :, 3, :, 1] = 12.0
+    K_hi[:, :, 3, :16, 64:128] = 8.0
+    K_hi[:, :, 3, 16:, 64:128] = -8.0
+    cells_hi = icd.pack_cells_v3_cutedsl(_rot64(K_hi), V_far_g, cells_per_sb=C)
+    out_hi, lse_hi = icd.cutedsl_v3_decode(
+        Q_hi, K_loc_g, V_loc_g, cells_hi, C, signs, cfg10, record_tiers=True, return_lse=True,
+    )
+    ws_hi = icd._WORKSPACES[(dev.index if dev.index is not None else torch.cuda.current_device(), 1, G, D)]
+    mref_shift = (ws_hi["head_stats"][0, :G, 2] - ws_hi["head_stats"][0, :G, 0]).min().item()
+    assert mref_shift > 30.0, f"Expected m_ref - mg > 30.0 to stress high-radius shift, got {mref_shift}"
+    K_all = torch.cat([K_hi.reshape(1, 1, T_far, D), K_loc], dim=2).float()
+    V_all = torch.cat([V_far.reshape(1, 1, T_far, D), V_loc], dim=2).float()
+    sc = torch.einsum("bgd,btd->bgt", Q_hi[:, :, 0].float(), K_all[:, 0]) / math.sqrt(D)
+    ref_lse = torch.logsumexp(sc, dim=-1)
+    ref_out = torch.einsum("bgt,btd->bgd", torch.softmax(sc, dim=-1), V_all[:, 0]).unsqueeze(1)
+    assert (out_hi.float() - ref_out).norm().item() / ref_out.norm().item() < 5e-3
+    assert (lse_hi.float() - ref_lse).abs().max().item() < 1e-2
+    assert icd.get_last_tier_fractions()[0] >= 25.0
+
+    # 7e. PyTorch reference isometric_cascade_forward
+    saved_cfg = dict(ica.CFG.__dict__)
+    try:
+        ica.CFG = ica.CascadeConfig(
+            cell_size=32, super_block=128, local_exact_tokens=127, sink_tokens=0,
+            eps=0.10, use_v3_tier2=True, use_fp8_codebooks=False, use_cuda_v3=False,
+            use_act_cs=False, use_live_q_sb0=False, use_stride_interleave=False, phase_cluster=False,
+        )
+        out_py, _ = ica.isometric_cascade_forward(
+            module=torch.nn.Module(), query=Q,
+            key=torch.cat([K_far.reshape(1, 1, T_far, D), K_loc], dim=2),
+            value=torch.cat([V_far.reshape(1, 1, T_far, D), V_loc], dim=2),
+            attention_mask=None, scaling=1.0 / math.sqrt(D),
+        )
+        assert (out_py.float() - expected_out).norm().item() / expected_out.norm().item() < 1e-4
+        assert ica.CFG.pruned > 0
+    finally:
+        ica.CFG = ica.CascadeConfig()
+        ica.CFG.__dict__.update(saved_cfg)
+    print("  PASS: tier==0 pruned cells preserve exact denominator mass and return_lse across all paths.")
+
+
 def main():
     dev = torch.device("cuda:0")
     test_gauge_and_transform_parity(dev)
@@ -633,6 +778,7 @@ def main():
     test_streaming_fp32_reference_parity(dev)
     test_paged_engine_e2e_cutedsl(dev)
     test_cudagraph_capture(dev)
+    test_pruned_cell_denominator_mass(dev)
     print("\nALL ISOCAST CUTEDSL TESTS PASSED!")
 
 
