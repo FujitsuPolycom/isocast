@@ -1340,76 +1340,129 @@ def save_lost_token_money_charts(results_dir: Path) -> list[Path]:
                         e2e_tps[mk] = r[mk]["tps"]
 
     # =========================================================================
-    # Money Chart 1: Speed-Quality Frontier (Left) + Worst-Case Pruned Mass (Right)
+    # Money Chart 1: 3-Model Speed-Quality Frontier (Left) + Worst-Case Pruned Mass (Right)
     # =========================================================================
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.8))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.8, 5.9))
 
-    # Left panel: Llama-3.1-8B 5-Suite Live Multi-Layer KL vs Far KV Read Traffic (B/tok)
-    tr_m = defaultdict(list)
-    pl_m = defaultdict(list)
-    for r in llama_lt["trials"]:
-        tr_m[r["method"]].append(r["kl_vs_bf16"])
-    for r in llama_lt["per_layer"]:
-        pl_m[r["method"]].append(r["effective_far_b_tok"])
+    # Left panel: Zoomed high-fidelity quantized Pareto frontier across all 3 models
+    # Color = Method family, Marker shape = Model (consistent with 3-model paper palette)
+    def _model_pts(m_dat):
+        tr_m = defaultdict(list)
+        pl_m = defaultdict(list)
+        for r in m_dat["trials"]:
+            tr_m[r["method"]].append(r["kl_vs_bf16"])
+        for r in m_dat["per_layer"]:
+            pl_m[r["method"]].append(r["effective_far_b_tok"])
+        return {
+            mk: (float(np.nanmean(pl_m[mk])), float(np.nanmean(tr_m[mk])) * 1e3)
+            for mk in tr_m
+        }
 
-    def _pt(mk):
-        return float(np.nanmean(pl_m[mk])), float(np.nanmean(tr_m[mk])) * 1e3
+    m_plot_specs = []
+    if qwen_lt is not None:
+        m_plot_specs.append(("Qwen3-30B-A3B (48L, 32K–64K)", qwen_lt, "o", "#003E8A", "-"))
+    m_plot_specs.append(("Llama-3.1-8B (32L, 32K–128K)", llama_lt, "s", "#0078FF", "-"))
+    m_plot_specs.append(("Mistral-7B (32L, 8K–32K)", mistral_lt, "^", "#0F766E", "--"))
 
-    # IsoCast frontier curve
-    ic_pts = [_pt("ic_fast"), _pt("ic_bal"), _pt("ic_acc")]
-    ax1.plot([p[0] for p in ic_pts], [p[1] for p in ic_pts], color="#0078FF", lw=2.5, zorder=4)
+    # Reference zones & dense 4-bit bandwidth floor
+    ax1.axvspan(48, 96, color="#EFF6FF", alpha=0.60, zorder=0)
+    ax1.axvline(144.0, color="#94A3B8", linestyle=":", linewidth=1.2, zorder=1)
+    ax1.text(50, 56, "Sub-4-bit IsoCast zone", fontsize=8.0, color="#005FCC", fontweight="bold", va="top")
+    ax1.text(146.5, 56, "Dense 4-bit floor\n(144 B/tok)", fontsize=7.6, color="#475569", fontweight="bold", va="top")
+
+    # Plot IsoCast frontier curves + dense/rotated quantizer points for each model
+    pts_by_model = {}
+    for m_lbl, m_dat, mrk, ic_col, ls in m_plot_specs:
+        pts = _model_pts(m_dat)
+        pts_by_model[m_lbl.split(" ")[0]] = pts
+        # IsoCast fast -> bal -> acc curve
+        ic_seq = [pts["ic_fast"], pts["ic_bal"], pts["ic_acc"]]
+        ax1.plot([p[0] for p in ic_seq], [p[1] for p in ic_seq], color=ic_col, linestyle=ls, lw=2.1, alpha=0.9, zorder=4)
+        for mk, sz, ec in [("ic_fast", 52, "white"), ("ic_bal", 105, "#0F172A"), ("ic_acc", 56, "white")]:
+            x, y = pts[mk]
+            ax1.scatter([x], [y], s=sz, marker=mrk, color=ic_col, edgecolor=ec,
+                        linewidth=1.2 if mk == "ic_bal" else 0.8, zorder=6 if mk == "ic_bal" else 5)
+        # Competitors (color = method, marker = model)
+        for mk, col in [
+            ("fp8_th", "#7C3AED"),
+            ("mw_nvfp4_4o6k_h64", "#B45309"),
+            ("mw_nvfp4_4o6k", "#D97706"),
+            ("nvfp4_4o6k", "#FF7000"),
+        ]:
+            x, y = pts[mk]
+            ax1.scatter([x], [y], s=70, marker=mrk, color=col, edgecolor="white", linewidth=0.85, zorder=5)
+
+    # Clean direct callouts on method clusters + Llama 128K B=16 serving throughput
     sp_bal = (e2e_tps["ic_bal"] / e2e_tps["nvfp4_4o6k"]) if ("ic_bal" in e2e_tps and "nvfp4_4o6k" in e2e_tps) else None
-    lbl_fast = f"IsoCast fast\n({e2e_tps['ic_fast']:.1f} tok/s)" if "ic_fast" in e2e_tps else "IsoCast fast"
-    lbl_bal = (
-        f"IsoCast balanced\n({e2e_tps['ic_bal']:.1f} tok/s, {sp_bal:.2f}×)"
-        if ("ic_bal" in e2e_tps and sp_bal is not None)
-        else "IsoCast balanced"
-    )
-    lbl_acc = f"IsoCast acc\n({e2e_tps['ic_acc']:.1f} tok/s)" if "ic_acc" in e2e_tps else "IsoCast acc"
-    lbl_nv = f"NVFP4-4o6k\n({e2e_tps['nvfp4_4o6k']:.1f} tok/s)" if "nvfp4_4o6k" in e2e_tps else "NVFP4-4o6k"
-    ic_meta = [
-        ("ic_fast", "v", "#0EA5E9", lbl_fast, (4, 24), "left"),
-        ("ic_bal", "P", "#0078FF", lbl_bal, (10, -24), "left"),
-        ("ic_acc", "o", "#003E8A", lbl_acc, (10, 4), "left"),
-    ]
-    for mk, mkr, col, lbl, (dx, dy), ha in ic_meta:
-        x, y = _pt(mk)
-        sz = 120 if mk == "ic_bal" else 80
-        ax1.scatter([x], [y], s=sz, marker=mkr, color=col, edgecolor="white", linewidth=1.1, zorder=6)
-        ax1.annotate(lbl, (x, y), xytext=(dx, dy), textcoords="offset points",
-                     fontsize=8.3, fontweight="bold", color=col, ha=ha, va="center",
-                     arrowprops=dict(arrowstyle="-", color=col, lw=0.7, alpha=0.65))
+    llama_pts = pts_by_model["Llama-3.1-8B"]
+    qwen_pts = pts_by_model.get("Qwen3-30B-A3B")
+    mistral_pts = pts_by_model["Mistral-7B"]
 
-    # Quantized & sparse/eviction competitors
-    comp_specs = [
-        ("fp8_th", "^", "#7C3AED", "FP8-TH\n(1-GPU OOM)", (-6, 16), "right"),
-        ("mw_nvfp4_4o6k_h64", "D", "#B45309", "MW-NVFP4* + H64\n(rotated 4b)", (8, -2), "left"),
-        ("mw_nvfp4_4o6k", "d", "#D97706", "MW-NVFP4*", (8, -4), "left"),
-        ("nvfp4_4o6k", "D", "#FF7000", lbl_nv, (8, 8), "left"),
-        ("quest_gqa_12", "s", "#9333EA", "Quest-12%", (8, -6), "left"),
-        ("quest_gqa_25", "s", "#A855F7", "Quest-25%", (8, 8), "left"),
-        ("multipole_gqa_10", "^", "#475569", "Multipole-10%", (8, 6), "left"),
-        ("multipole_gqa_25", "^", "#64748B", "Multipole-25%", (8, -10), "left"),
-        ("snapkv_30", "X", "#DC2626", "SnapKV-30%\n(retain)", (8, -4), "left"),
-        ("h2o_30", "X", "#991B1B", "H2O-30%\n(retain)", (8, 2), "left"),
+    # IsoCast callouts (fast / bal / acc + Llama serving speed)
+    bal_txt = (
+        f"IsoCast balanced (ε=0.10)\nLlama: {e2e_tps['ic_bal']:.1f} tok/s ({sp_bal:.2f}× vs NVFP4)"
+        if ("ic_bal" in e2e_tps and sp_bal is not None)
+        else "IsoCast balanced (ε=0.10)"
+    )
+    ax1.annotate(bal_txt, llama_pts["ic_bal"], xytext=(51, 14.8),
+                 fontsize=7.9, fontweight="bold", color="#005FCC", ha="left", va="center",
+                 bbox=dict(boxstyle="round,pad=0.25", facecolor="#F0F7FF", edgecolor="#93C5FD", lw=0.85),
+                 arrowprops=dict(arrowstyle="->", color="#0078FF", lw=1.0))
+    if qwen_pts is not None:
+        ax1.annotate("Qwen3 bal: 5.74\n(1.78× lower KL vs rot-4b)", qwen_pts["ic_bal"],
+                     xytext=(88, 3.85), fontsize=7.6, fontweight="bold", color="#003E8A", ha="left", va="center",
+                     arrowprops=dict(arrowstyle="->", color="#003E8A", lw=0.9))
+    ax1.text(llama_pts["ic_fast"][0] - 2.0, llama_pts["ic_fast"][1] * 1.15, "fast",
+             fontsize=7.3, fontweight="bold", color="#475569", ha="center", va="bottom")
+    ax1.text(mistral_pts["ic_acc"][0] + 3.0, mistral_pts["ic_acc"][1] * 1.15, "acc",
+             fontsize=7.3, fontweight="bold", color="#475569", ha="left", va="bottom")
+
+    # Competitor cluster callouts
+    nv_txt = (
+        f"NVFP4 (4o6k)\nLlama: {e2e_tps['nvfp4_4o6k']:.1f} tok/s"
+        if "nvfp4_4o6k" in e2e_tps
+        else "NVFP4 (4o6k)"
+    )
+    ax1.annotate(nv_txt, (144.0, 42.5), xytext=(164, 41.0),
+                 fontsize=8.0, fontweight="bold", color="#EA580C", ha="left", va="center",
+                 arrowprops=dict(arrowstyle="-", color="#EA580C", lw=0.8, alpha=0.7))
+    ax1.annotate("MW-NVFP4* (unrotated)", (144.0, 24.0), xytext=(164, 22.0),
+                 fontsize=8.0, fontweight="bold", color="#D97706", ha="left", va="center",
+                 arrowprops=dict(arrowstyle="-", color="#D97706", lw=0.8, alpha=0.7))
+    ax1.annotate("MW-NVFP4* + H64\n(live rotated 4-bit; 2.1–2.4× traffic)", (144.0, 8.4), xytext=(162, 10.6),
+                 fontsize=7.9, fontweight="bold", color="#B45309", ha="left", va="center",
+                 arrowprops=dict(arrowstyle="->", color="#B45309", lw=0.9))
+    ax1.annotate("FP8-TH\n(1-GPU OOM at 128K B=16)", (264.0, 3.74), xytext=(258, 5.95),
+                 fontsize=7.8, fontweight="bold", color="#7C3AED", ha="right", va="center",
+                 arrowprops=dict(arrowstyle="->", color="#7C3AED", lw=0.9))
+
+    # Off-scale sparse/eviction note cleanly pinned inside top frame
+    ax1.text(
+        0.50, 0.985,
+        "↑ Off-scale sparse/evict: Multipole (67–525), Quest (116–528), SnapKV (289–635), H2O (596–1,077) — Table 4",
+        transform=ax1.transAxes, ha="center", va="top", fontsize=6.7, fontweight="bold", color="#64748B",
+        bbox=dict(boxstyle="round,pad=0.22", facecolor="#F8FAFC", edgecolor="#CBD5E1", lw=0.75),
+    )
+
+    # Compact model-marker legend at lower right
+    m_leg = [
+        plt.Line2D([0], [0], marker=mrk, color=ic_col, linestyle=ls, linewidth=1.8, markersize=6.0,
+                   markeredgecolor="#0F172A", markeredgewidth=0.7, label=m_lbl)
+        for (m_lbl, _, mrk, ic_col, ls) in m_plot_specs
     ]
-    for mk, mkr, col, lbl, (dx, dy), ha in comp_specs:
-        x, y = _pt(mk)
-        ax1.scatter([x], [y], s=78, marker=mkr, color=col, edgecolor="white", linewidth=0.9, zorder=5)
-        ax1.annotate(lbl, (x, y), xytext=(dx, dy), textcoords="offset points",
-                     fontsize=8.0, fontweight="bold", color=col, ha=ha, va="center")
+    ax1.legend(handles=m_leg, loc="lower right", frameon=True, facecolor="#F4F2ED", edgecolor="#DDD8CE",
+               fontsize=7.1, handlelength=1.8, labelspacing=0.25, borderpad=0.35)
 
     ax1.set_yscale("log")
-    ax1.set_xlim(38, 278)
-    ax1.set_ylim(2.2, 1300)
-    ax1.set_yticks([3, 5, 10, 20, 50, 100, 200, 500, 1000])
-    ax1.get_yaxis().set_major_formatter(mticker.ScalarFormatter())
+    ax1.set_xlim(44, 276)
+    ax1.set_ylim(2.4, 72)
+    ax1.set_yticks([3, 5, 8, 10, 15, 20, 30, 50])
+    ax1.yaxis.set_major_formatter(mticker.ScalarFormatter())
+    ax1.yaxis.set_minor_formatter(NullFormatter())
     ax1.set_xlabel("Far-Cell KV Read Traffic (B/tok/KV-head, ← faster)", fontweight="bold")
     ax1.set_ylabel("5-Suite Live Multi-Layer KL vs. BF16 (×10⁻³ nats/tok, ↓)", fontweight="bold")
-    ax1.set_title(f"Speed–Quality Frontier: Llama-3.1-8B (5 Suites, 32K–128K, n={llama_lt['n_trials']})",
-                  fontsize=10.8, fontweight="bold", pad=8)
-    ax1.axvspan(45, 78, color="#EFF6FF", alpha=0.55, zorder=0)
-    ax1.text(47, 1050, "Sub-4-bit\nIsoCast zone", fontsize=8.0, color="#005FCC", fontweight="bold", va="top")
+    ax1.set_title("Speed–Quality Frontier vs. Dense & Rotated Quantizers (5 Suites, 480 Trials)",
+                  fontsize=10.3, fontweight="bold", pad=8)
     ax1.grid(True, which="major", linestyle="--", color="#CBD5E1", alpha=0.8)
     ax1.grid(True, which="minor", axis="y", linestyle=":", color="#E2E8F0", alpha=0.7)
     ax1.spines["top"].set_visible(False); ax1.spines["right"].set_visible(False)
