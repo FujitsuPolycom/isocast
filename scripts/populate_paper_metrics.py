@@ -4,7 +4,7 @@ Deterministic paper table & metric generator directly from raw JSON results.
 
 Supports:
   - Auto-merging Qwen3 Stage 2 128K/256K n=6 expanded spans when present
-  - Primary 2200 MHz Stage 1 / Stage 3 results + 2800 MHz clock-sensitivity comparison
+  - Primary 2200 MHz Stage 1 / Stage 3 results + unlocked-boost (*_2800mhz.json) clock-sensitivity comparison
   - Stage 4 tier occupancy, component ablations, and rotated/sparse baselines
   - Stage 5 free-running multi-needle retrieval (NIAH-S & NIAH-MV)
   - Multi-architecture tables for Llama-3.1-8B-Instruct (8K-128K) and Mistral-7B-Instruct-v0.3 (8K-32K)
@@ -92,11 +92,11 @@ def load_model_jsons(
         if p1_22.exists():
             s1, s1_clk = json.loads(p1_22.read_text()), "2200 MHz"
         elif allow_clock_fallback and p1_28.exists():
-            s1, s1_clk = json.loads(p1_28.read_text()), "2800 MHz (fallback)"
+            s1, s1_clk = json.loads(p1_28.read_text()), "unlocked boost (fallback)"
         else:
             raise FileNotFoundError(f"Missing {p1_22} for --primary-clock 2200.")
     else:
-        s1, s1_clk = json.loads(p1_28.read_text()), "2800 MHz"
+        s1, s1_clk = json.loads(p1_28.read_text()), "unlocked boost"
 
     s2 = json.loads(p2_base.read_text())
     if p2_n6.exists():
@@ -112,13 +112,13 @@ def load_model_jsons(
         if s3_22 is not None:
             s3, s3_clk = s3_22, "2200 MHz"
         elif allow_clock_fallback and s3_28 is not None:
-            s3, s3_clk = s3_28, "2800 MHz (fallback)"
+            s3, s3_clk = s3_28, "unlocked boost (fallback)"
         else:
             raise FileNotFoundError(f"Missing {p3_22} for --primary-clock 2200.")
     else:
         if s3_28 is None:
             raise FileNotFoundError(f"Missing {p3_28} for --primary-clock 2800.")
-        s3, s3_clk = s3_28, "2800 MHz"
+        s3, s3_clk = s3_28, "unlocked boost"
 
     s4 = json.loads(p4.read_text()) if p4.exists() else None
     s5 = json.loads(p5.read_text()) if p5.exists() else None
@@ -145,7 +145,7 @@ def md_table_tier_occupancy(s4: dict) -> str:
     occ = {(int(r["L"]), r["preset"]): r for r in s4["part_a_occupancy"]}
     lengths = sorted({int(r["L"]) for r in s4["part_a_occupancy"]})
     lines = [
-        "| Context | Preset ($\\varepsilon$) | Prune (%) | Monopole (%) | Tier-1 (%) | Tier-2 (%) | Far Read (B/tok) | Total Read (B/tok) | Mean RL2 | Max RL2 |",
+        "| Context | Preset ($\\varepsilon$) | Prune (%) | Centroid (%) | Tier-1 (%) | Tier-2 (%) | Far Read (B/tok) | Total Read (B/tok) | Mean RL2 | Max RL2 |",
         "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     p_meta = [("ic_acc", "accurate (0.03)", False), ("ic_bal", "balanced (0.10)", True), ("ic_fast", "fast (0.20)", False)]
@@ -165,7 +165,7 @@ def md_table_tier_occupancy(s4: dict) -> str:
 
 def md_table_per_layer(s4: dict, key: str = "part_a_per_layer_256k_bal") -> str:
     lines = [
-        "| Layer | Prune (%) | Monopole (%) | Tier-1 (%) | Tier-2 (%) | Far Read (B/tok) | Mean RL2 | Max RL2 |",
+        "| Layer | Prune (%) | Centroid (%) | Tier-1 (%) | Tier-2 (%) | Far Read (B/tok) | Mean RL2 | Max RL2 |",
         "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for r in s4[key]:
@@ -180,14 +180,14 @@ def md_table_component_ablation(s4: dict) -> str:
     lkeys = list(s4["part_b_ablations"].keys())
     pretty = {
         "Full IsoCast (bal)": "**Full IsoCast (balanced)**",
-        "w/o Dual-Gauge (lam=1)": "w/o Dual-Gauge ($\\lambda = \\mathbf{1}$)",
+        "w/o Dual-Gauge (lam=1)": "w/o Online $Q/K$ Scaling ($\\lambda = \\mathbf{1}$)",
         "w/o Clustering (contig 32)": "w/o Clustering (contiguous 32-tok)",
         "w/o Joint V (K-only lam_v=0)": "w/o Joint $V$ Clustering ($\\lambda_v = 0$)",
-        "w/o Phase Weights (w_d=1)": "w/o Phase Weights ($w_j = 1$)",
-        "w/o Esscher (0.5*sig^2=0)": "w/o Esscher Debiasing ($\\tfrac{1}{2}\\sigma^2 = 0$)",
+        "w/o Phase Weights (w_d=1)": "w/o RoPE Phase Weights ($w_j = 1$)",
+        "w/o Esscher (0.5*sig^2=0)": "w/o Variance Correction ($\\tfrac{1}{2}\\sigma^2 = 0$)",
         "w/o W_O GQA Weights (om=1)": "w/o $W_O$ GQA Weights ($\\omega_g = 1$)",
-        "w/o Monopole (3-tier)": "w/o Monopole Tier (3-tier: Prn/T1/T2)",
-        "w/o Prune (Mo/T1/T2)": "w/o Prune Tier (Mo/T1/T2)",
+        "w/o Monopole (3-tier)": "w/o Centroid-Only Tier (Prune/T1/T2)",
+        "w/o Prune (Mo/T1/T2)": "w/o Prune Tier (Centroid/T1/T2)",
     }
     hdr = ["Variant ($\\varepsilon = 0.10$, balanced)"]
     for lk in lkeys:
@@ -293,7 +293,7 @@ def md_table_clock_sensitivity(s3_22: dict, s3_28: dict) -> str:
     r22 = {r["config"].strip(): r for r in s3_22["rows"]}
     r28 = {r["config"].strip(): r for r in s3_28["rows"]}
     lines = [
-        "| Config | BF16 (2200 / 2800 µs) | NVFP4 (2200 / 2800 µs) | IC bal (2200 / 2800 µs) | Speedup (2200 MHz) | Speedup (2800 MHz) |",
+        "| Config | BF16 (2200 / Boost µs) | NVFP4 (2200 / Boost µs) | IC bal (2200 / Boost µs) | Speedup (2200 MHz) | Speedup (Boost) |",
         "| :--- | :---: | :---: | :---: | :---: | :---: |",
     ]
     for row in s3_22["rows"]:
@@ -653,7 +653,7 @@ def tex_table_tier_occupancy(s4: dict) -> str:
     occ = {(int(r["L"]), r["preset"]): r for r in s4["part_a_occupancy"]}
     lengths = sorted({int(r["L"]) for r in s4["part_a_occupancy"]})
     header = (
-        r"\textbf{Context} & \textbf{Preset ($\varepsilon$)} & \textbf{\isohead{Prune\\(\%)}} & \textbf{\isohead{Monopole\\(\%)}} & "
+        r"\textbf{Context} & \textbf{Preset ($\varepsilon$)} & \textbf{\isohead{Prune\\(\%)}} & \textbf{\isohead{Centroid\\(\%)}} & "
         r"\textbf{\isohead{Tier-1\\(\%)}} & \textbf{\isohead{Tier-2\\(\%)}} & \textbf{\isohead{Far Read\\(B/tok)}} & "
         r"\textbf{\isohead{Total Read\\(B/tok)}} & \textbf{\isohead{Mean\\RL2}} & \textbf{\isohead{Max\\RL2}}"
     )
@@ -678,7 +678,7 @@ def tex_table_tier_occupancy(s4: dict) -> str:
 
 def tex_table_per_layer(s4: dict, key: str = "part_a_per_layer_256k_bal") -> str:
     header = (
-        r"\textbf{Layer} & \textbf{\isohead{Prune\\(\%)}} & \textbf{\isohead{Monopole\\(\%)}} & "
+        r"\textbf{Layer} & \textbf{\isohead{Prune\\(\%)}} & \textbf{\isohead{Centroid\\(\%)}} & "
         r"\textbf{\isohead{Tier-1\\(\%)}} & \textbf{\isohead{Tier-2\\(\%)}} & "
         r"\textbf{\isohead{Far Read\\(B/tok)}} & \textbf{\isohead{Mean\\RL2}} & \textbf{\isohead{Max\\RL2}}"
     )
@@ -704,14 +704,14 @@ def tex_table_component_ablation(s4: dict) -> str:
     by_lk = {lk: {r["name"]: r for r in s4["part_b_ablations"][lk]} for lk in lkeys}
     pretty = {
         "Full IsoCast (bal)": r"\textbf{Full IsoCast (balanced)}",
-        "w/o Dual-Gauge (lam=1)": r"w/o Dual-Gauge ($\lambda = \mathbf{1}$)",
+        "w/o Dual-Gauge (lam=1)": r"w/o Online $Q/K$ Scaling ($\lambda = \mathbf{1}$)",
         "w/o Clustering (contig 32)": r"w/o Clustering (contiguous 32-tok)",
         "w/o Joint V (K-only lam_v=0)": r"w/o Joint $V$ Clustering ($\lambda_v = 0$)",
-        "w/o Phase Weights (w_d=1)": r"w/o Phase Weights ($w_j = 1$)",
-        "w/o Esscher (0.5*sig^2=0)": r"w/o Esscher Debiasing ($\tfrac{1}{2}\sigma^2 = 0$)",
+        "w/o Phase Weights (w_d=1)": r"w/o RoPE Phase Weights ($w_j = 1$)",
+        "w/o Esscher (0.5*sig^2=0)": r"w/o Variance Correction ($\tfrac{1}{2}\sigma^2 = 0$)",
         "w/o W_O GQA Weights (om=1)": r"w/o $W_O$ GQA Weights ($\omega_g = 1$)",
-        "w/o Monopole (3-tier)": r"w/o Monopole Tier (3-tier: Prn/T1/T2)",
-        "w/o Prune (Mo/T1/T2)": r"w/o Prune Tier (Mo/T1/T2)",
+        "w/o Monopole (3-tier)": r"w/o Centroid-Only Tier (Prune/T1/T2)",
+        "w/o Prune (Mo/T1/T2)": r"w/o Prune Tier (Centroid/T1/T2)",
     }
     rows = []
     for r0 in s4["part_b_ablations"][lkeys[0]]:
@@ -849,8 +849,8 @@ def tex_table_clock_sensitivity(s3_22: dict, s3_28: dict) -> str:
     r22 = {r["config"].strip(): r for r in s3_22["rows"]}
     r28 = {r["config"].strip(): r for r in s3_28["rows"]}
     header = (
-        r"\textbf{Config} & \textbf{\isohead{BF16\\(2200 / 2800 $\mu$s)}} & \textbf{\isohead{NVFP4\\(2200 / 2800 $\mu$s)}} & "
-        r"\textbf{\isohead{IC bal\\(2200 / 2800 $\mu$s)}} & \textbf{\isohead{Speedup\\(2200 MHz)}} & \textbf{\isohead{Speedup\\(2800 MHz)}}"
+        r"\textbf{Config} & \textbf{\isohead{BF16\\(2200 / Boost $\mu$s)}} & \textbf{\isohead{NVFP4\\(2200 / Boost $\mu$s)}} & "
+        r"\textbf{\isohead{IC bal\\(2200 / Boost $\mu$s)}} & \textbf{\isohead{Speedup\\(2200 MHz)}} & \textbf{\isohead{Speedup\\(Boost)}}"
     )
     rows = []
     for idx, row in enumerate(s3_22["rows"]):
@@ -1158,6 +1158,7 @@ def build_all_tex_tables(
     mistral: dict[str, Any] | None = None,
     llama_s6: dict[str, Any] | None = None,
     llama_s7: dict[str, Any] | None = None,
+    results_dir: Path = DEFAULT_RESULTS_DIR,
 ) -> dict[str, str]:
     tabs = {
         "live_accuracy": tex_table_live_accuracy(primary["s2"]),
@@ -1205,8 +1206,287 @@ def build_all_tex_tables(
     if llama_s7 is not None:
         tabs["llama_ruler_extended"] = tex_table_ruler_extended(llama_s7)
 
+    lt_models = load_lost_token_isocast(results_dir)
+    if lt_models:
+        tabs["lost_mass_summary"] = tex_table_lost_mass_summary(lt_models)
+        tabs["lost_mass_per_slice"] = tex_table_lost_mass_per_slice(lt_models)
+        tabs["lost_mass_worst_layers"] = tex_table_lost_mass_worst_layers(lt_models)
+
     tabs["multi_model_summary"] = tex_table_multi_model_summary(summary_models)
     return tabs
+
+
+def load_lost_token_isocast(results_dir: Path) -> list[dict]:
+    """Load completed Track-2 IsoCast 5-suite lost-token Parquet datasets (auto-filtering any corrupted BF16 invariant rows)."""
+    lt_root = results_dir / "lost_token_study" / "isocast"
+    if not lt_root.exists():
+        return []
+    try:
+        import pyarrow.parquet as pq
+        import numpy as np
+    except ImportError:
+        return []
+
+    model_specs = [
+        ("qwen3_30b_a3b", "Qwen3-30B-A3B"),
+        ("llama31_8b", "Llama-3.1-8B-Instruct"),
+        ("mistral_7b", "Mistral-7B-Instruct-v0.3"),
+    ]
+    out = []
+    for slug, display in model_specs:
+        d = lt_root / slug
+        sum_p = d / "isocast_summary.json"
+        tr_p = d / "isocast_trials.parquet"
+        pl_p = d / "isocast_per_layer.parquet"
+        if not (sum_p.exists() and tr_p.exists() and pl_p.exists()):
+            continue
+        summary = json.loads(sum_p.read_text())
+        if summary.get("smoke", False):
+            continue
+        tr = pq.read_table(tr_p).to_pylist()
+        pl = pq.read_table(pl_p).to_pylist()
+        bad_ex = {
+            r["example_id"]
+            for r in pl
+            if r["method"] == "bf16"
+            and ((r.get("pct_prn") or 0.0) > 0.0 or (r.get("mass_pruned_global_max_g") or 0.0) > 0.0)
+        }
+        tr_clean = [r for r in tr if r["example_id"] not in bad_ex]
+        pl_clean = [r for r in pl if r["example_id"] not in bad_ex]
+        n_trials = len({r["example_id"] for r in tr_clean})
+        n_layers = len({r["layer"] for r in pl_clean})
+        lens = sorted({int(r["L"]) for r in tr_clean})
+        ctx_range = f"{lens[0]//1024}K--{lens[-1]//1024}K" if len(lens) > 1 else f"{lens[0]//1024}K"
+        out.append({
+            "slug": slug,
+            "display": display,
+            "ctx_range": ctx_range,
+            "n_trials": n_trials,
+            "n_excluded": len(bad_ex),
+            "n_layers": n_layers,
+            "trials": tr_clean,
+            "per_layer": pl_clean,
+        })
+    return out
+
+
+_LT_METHOD_ORDER = [
+    ("bf16", "BF16 Exact"),
+    ("fp8_th", "FP8-TH"),
+    ("nvfp4_4o6k", "NVFP4 (4o6k)"),
+    ("mw_nvfp4_4o6k", r"MW-NVFP4 (4o6k)$^*$"),
+    ("mw_nvfp4_4o6k_h64", r"MW-NVFP4 (4o6k)$^*$ + $H_{64}$"),
+    ("ic_dense", r"IsoCast ($\varepsilon{=}0$, dense)"),
+    ("ic_acc", r"\textbf{IsoCast accurate (0.03)}"),
+    ("ic_bal", r"\textbf{IsoCast balanced (0.10)}"),
+    ("ic_fast", r"\textbf{IsoCast fast (0.20)}"),
+    ("ic_maxe_bal", r"IsoCast-MaxE balanced (0.10)"),
+    ("quest_gqa_12", r"Quest-GQA (top 12\%)"),
+    ("quest_gqa_25", r"Quest-GQA (top 25\%)"),
+    ("multipole_gqa_10", r"Multipole-GQA (top 10\%)"),
+    ("multipole_gqa_25", r"Multipole-GQA (top 25\%)"),
+    ("snapkv_30", r"SnapKV (30\% retain)"),
+    ("h2o_30", r"H2O (30\% retain)"),
+]
+
+
+def tex_table_lost_mass_summary(lt_models: list[dict]) -> str:
+    import numpy as np
+    from collections import defaultdict
+
+    header = (
+        r"\textbf{Method} & \textbf{\isohead{Far Read\\(B/tok)}} & "
+        r"\textbf{\isohead{Live KL\\($\times 10^{-3}$, $\downarrow$)}} & "
+        r"\textbf{\isohead{Top-1\\(\%, $\uparrow$)}} & "
+        r"\textbf{\isohead{Pruned Softmax Mass\\Mean / p95 / p99 (\%, $\downarrow$)}} & "
+        r"\textbf{\isohead{HH@64\\Pruned}} & "
+        r"\textbf{\isohead{Layer-Mean RL2\\Mean / p99}}"
+    )
+    rows: list[str] = []
+    for mi, md in enumerate(lt_models):
+        if mi > 0:
+            rows.append(r"\arrayrulecolor{rulelight}\midrule[0.55pt]")
+        tot_trials = md["n_trials"] + md["n_excluded"]
+        excl_note = f"; {md['n_trials']}/{tot_trials} clean trials" if md["n_excluded"] > 0 else f"; {md['n_trials']} trials"
+        rows.append(
+            rf"\rowcolor{{cardbg}}\multicolumn{{7}}{{l}}{{\textbf{{\textcolor{{ink}}{{{md['display']} "
+            rf"({md['ctx_range']}, 5 adversarial suites, all {md['n_layers']} layers{excl_note})}}}}}} \\"
+        )
+        tr_m = defaultdict(list)
+        pl_m = defaultdict(list)
+        for r in md["trials"]:
+            tr_m[r["method"]].append(r)
+        for r in md["per_layer"]:
+            pl_m[r["method"]].append(r)
+
+        for mk, lbl in _LT_METHOD_ORDER:
+            if mk not in tr_m:
+                continue
+            if mk in ("ic_dense", "quest_gqa_12"):
+                rows.append(r"\arrayrulecolor{rulefaint}\midrule[0.3pt]")
+            trows = tr_m[mk]
+            prows = pl_m[mk]
+            btok = float(np.nanmean([r["effective_far_b_tok"] for r in prows]))
+            kl = float(np.nanmean([r["kl_vs_bf16"] for r in trows])) * 1e3
+            top1 = float(np.nanmean([r["top1_agree"] for r in trows])) * 100.0
+            mp_mean = float(np.nanmean([r["mass_pruned_global_mean"] for r in prows])) * 100.0
+            mp_maxg = np.array([r["mass_pruned_global_max_g"] for r in prows], dtype=float)
+            mp_p95 = float(np.nanpercentile(mp_maxg, 95)) * 100.0
+            mp_p99 = float(np.nanpercentile(mp_maxg, 99)) * 100.0
+            hh = float(np.nanmean([r["heavy_hitter_pruned_at_64"] for r in prows]))
+            rl2_arr = np.array([r["head_rl2_mean"] for r in prows], dtype=float)
+            rl2_m = float(np.nanmean(rl2_arr))
+            rl2_p99 = float(np.nanpercentile(rl2_arr, 99))
+
+            is_no_prune = mk in ("bf16", "fp8_th", "nvfp4_4o6k", "mw_nvfp4_4o6k", "mw_nvfp4_4o6k_h64", "ic_dense", "multipole_gqa_10", "multipole_gqa_25")
+            prn_s = "0.00 / 0.00 / 0.00" if is_no_prune else f"{mp_mean:.2f} / {mp_p95:.2f} / {mp_p99:.2f}"
+            hh_s = "0.00" if is_no_prune else f"{hh:.2f}"
+            kl_s = "0.00" if mk == "bf16" else (f"{kl:,.1f}" if kl >= 100.0 else f"{kl:.2f}")
+            rl2_s = "0.000 / 0.000" if mk == "bf16" else f"{rl2_m:.3f} / {rl2_p99:.3f}"
+            if mk == "ic_bal":
+                rows.append(
+                    rf"\rowcolor{{rowwash}}{lbl} & \textbf{{{btok:.1f}}} & \textbf{{{kl_s}}} & "
+                    rf"\textbf{{{top1:.1f}}} & \textbf{{{prn_s}}} & \textbf{{{hh_s}}} & \textbf{{{rl2_s}}} \\"
+                )
+            else:
+                rows.append(f"{lbl} & {btok:.1f} & {kl_s} & {top1:.1f} & {prn_s} & {hh_s} & {rl2_s} \\\\")
+    fsize = r"\fontsize{6.4}{7.4}\selectfont" if len(lt_models) >= 3 else r"\scriptsize"
+    tex = _tex_wrap("Lcccccc", header, rows, fontsize=fsize, tabcolsep="2.0pt")
+    if len(lt_models) >= 3:
+        tex = tex.replace(r"\setlength{\extrarowheight}{2pt}", r"\setlength{\extrarowheight}{0.6pt}").replace(
+            r"\renewcommand{\arraystretch}{1.16}", r"\renewcommand{\arraystretch}{1.02}"
+        )
+    return tex
+
+
+def tex_table_lost_mass_per_slice(lt_models: list[dict]) -> str:
+    import numpy as np
+    from collections import defaultdict
+
+    slices = [
+        ("S1_MRCR_Crowding", r"\isohead{S1: MRCR\\8-Needle}"),
+        ("S2_UUID_Overflow", r"\isohead{S2: UUID\\Overflow}"),
+        ("S3_GraphWalks_TwoTurn", r"\isohead{S3: Graph\\Two-Turn}"),
+        ("S4_NoLiMa_KinkBand", r"\isohead{S4: NoLiMa\\Semantic}"),
+        ("S5_Chimera_Shift", r"\isohead{S5: Chimera\\Domain Shift}"),
+    ]
+    header = r"\textbf{Method} & " + " & ".join(rf"\textbf{{{lbl}}}" for _, lbl in slices) + r" & \textbf{\isohead{5-Suite\\Mean KL}}"
+    show_methods = [
+        ("fp8_th", "FP8-TH"),
+        ("nvfp4_4o6k", "NVFP4 (4o6k)"),
+        ("mw_nvfp4_4o6k", r"MW-NVFP4 (4o6k)$^*$"),
+        ("mw_nvfp4_4o6k_h64", r"MW-NVFP4$^*$ + $H_{64}$"),
+        ("ic_acc", r"\textbf{IsoCast accurate}"),
+        ("ic_bal", r"\textbf{IsoCast balanced}"),
+        ("ic_fast", r"\textbf{IsoCast fast}"),
+        ("ic_maxe_bal", r"IsoCast-MaxE balanced"),
+        ("quest_gqa_12", r"Quest-GQA (12\%)"),
+        ("multipole_gqa_10", r"Multipole-GQA (10\%)"),
+        ("snapkv_30", r"SnapKV (30\% retain)"),
+        ("h2o_30", r"H2O (30\% retain)"),
+    ]
+    rows: list[str] = []
+    for mi, md in enumerate(lt_models):
+        if mi > 0:
+            rows.append(r"\arrayrulecolor{rulelight}\midrule[0.55pt]")
+        rows.append(
+            rf"\rowcolor{{cardbg}}\multicolumn{{7}}{{l}}{{\textbf{{\textcolor{{ink}}{{{md['display']} "
+            rf"({md['ctx_range']}, Live Multi-Layer KL $\times 10^{{-3}}$ nats/tok, $\downarrow$)}}}}}} \\"
+        )
+        by_ms = defaultdict(list)
+        by_m = defaultdict(list)
+        for r in md["trials"]:
+            by_ms[(r["method"], r["slice_name"])].append(r["kl_vs_bf16"])
+            by_m[r["method"]].append(r["kl_vs_bf16"])
+        for mk, lbl in show_methods:
+            if mk not in by_m:
+                continue
+            if mk in ("ic_acc", "quest_gqa_12"):
+                rows.append(r"\arrayrulecolor{rulefaint}\midrule[0.3pt]")
+            vals = []
+            for sk, _ in slices:
+                v = float(np.nanmean(by_ms[(mk, sk)])) * 1e3
+                vals.append(f"{v:,.1f}" if v >= 100.0 else f"{v:.2f}")
+            mval = float(np.nanmean(by_m[mk])) * 1e3
+            ms = f"{mval:,.1f}" if mval >= 100.0 else f"{mval:.2f}"
+            if mk == "ic_bal":
+                rows.append(rf"\rowcolor{{rowwash}}{lbl} & " + " & ".join(rf"\textbf{{{x}}}" for x in vals) + rf" & \textbf{{{ms}}} \\")
+            else:
+                rows.append(f"{lbl} & " + " & ".join(vals) + f" & {ms} \\\\")
+    fsize = r"\fontsize{6.6}{7.6}\selectfont" if len(lt_models) >= 3 else r"\scriptsize"
+    tex = _tex_wrap("Lcccccc", header, rows, fontsize=fsize, tabcolsep="2.0pt")
+    if len(lt_models) >= 3:
+        tex = tex.replace(r"\setlength{\extrarowheight}{2pt}", r"\setlength{\extrarowheight}{0.8pt}").replace(
+            r"\renewcommand{\arraystretch}{1.16}", r"\renewcommand{\arraystretch}{1.05}"
+        )
+    return tex
+
+
+def tex_table_lost_mass_worst_layers(lt_models: list[dict]) -> str:
+    import numpy as np
+    from collections import defaultdict
+
+    header = (
+        r"\textbf{Method} & \textbf{\isohead{Layer 0 (Diffuse)\\Mean / p99 (\%)}} & "
+        r"\textbf{\isohead{Median Layer\\Mean / p99 (\%)}} & "
+        r"\textbf{\isohead{Worst Layer\\(Idx): Mean / p95 / p99 / Max (\%)}} & "
+        r"\textbf{\isohead{2nd Worst Layer\\(Idx): p99 (\%)}} & "
+        r"\textbf{\isohead{Worst-Layer\\Mean-RL2 (p99)}}"
+    )
+    show_m = [
+        ("ic_acc", r"\textbf{IsoCast accurate (0.03)}"),
+        ("ic_bal", r"\textbf{IsoCast balanced (0.10)}"),
+        ("ic_fast", r"\textbf{IsoCast fast (0.20)}"),
+        ("ic_maxe_bal", r"IsoCast-MaxE balanced"),
+        ("quest_gqa_12", r"Quest-GQA (top 12\%)"),
+        ("quest_gqa_25", r"Quest-GQA (top 25\%)"),
+        ("snapkv_30", r"SnapKV (30\% retain)"),
+        ("h2o_30", r"H2O (30\% retain)"),
+    ]
+    rows: list[str] = []
+    for mi, md in enumerate(lt_models):
+        if mi > 0:
+            rows.append(r"\arrayrulecolor{rulelight}\midrule[0.55pt]")
+        rows.append(
+            rf"\rowcolor{{cardbg}}\multicolumn{{6}}{{l}}{{\textbf{{\textcolor{{ink}}{{{md['display']} "
+            rf"({md['ctx_range']}, Per-Layer Pruned Softmax Mass: All-Head Mean / Worst-Head p95, p99, Max; All {md['n_layers']} Layers)}}}}}} \\"
+        )
+        by_ml = defaultdict(list)
+        for r in md["per_layer"]:
+            by_ml[(r["method"], r["layer"])].append(r)
+        for mk, lbl in show_m:
+            l_stats = []
+            for l in range(md["n_layers"]):
+                lrows = by_ml[(mk, l)]
+                if not lrows:
+                    continue
+                mpg = float(np.nanmean([r["mass_pruned_global_mean"] for r in lrows])) * 100.0
+                mgx = np.array([r["mass_pruned_global_max_g"] for r in lrows], dtype=float)
+                mp95 = float(np.nanpercentile(mgx, 95)) * 100.0
+                mp99 = float(np.nanpercentile(mgx, 99)) * 100.0
+                mpmx = float(np.nanmax(mgx)) * 100.0
+                rl2_p99 = float(np.nanpercentile([r["head_rl2_mean"] for r in lrows], 99))
+                l_stats.append((l, mpg, mp95, mp99, mpmx, rl2_p99))
+            if not l_stats:
+                continue
+            if mk == "quest_gqa_12":
+                rows.append(r"\arrayrulecolor{rulefaint}\midrule[0.3pt]")
+            l0 = [x for x in l_stats if x[0] == 0][0]
+            by_p99 = sorted(l_stats, key=lambda x: x[3])
+            med = by_p99[len(by_p99) // 2]
+            w1 = by_p99[-1]
+            w2 = by_p99[-2]
+            max_rl2_p99 = max(x[5] for x in l_stats)
+            row_body = (
+                f"{l0[1]:.2f} / {l0[3]:.2f} & {med[1]:.2f} / {med[3]:.2f} & "
+                f"L{w1[0]:02d}: {w1[1]:.2f} / {w1[2]:.2f} / {w1[3]:.2f} / {w1[4]:.2f} & "
+                f"L{w2[0]:02d}: {w2[3]:.2f} & {max_rl2_p99:.3f}"
+            )
+            if mk == "ic_bal":
+                rows.append(rf"\rowcolor{{rowwash}}{lbl} & \textbf{{{l0[1]:.2f} / {l0[3]:.2f}}} & \textbf{{{med[1]:.2f} / {med[3]:.2f}}} & \textbf{{L{w1[0]:02d}: {w1[1]:.2f} / {w1[2]:.2f} / {w1[3]:.2f} / {w1[4]:.2f}}} & \textbf{{L{w2[0]:02d}: {w2[3]:.2f}}} & \textbf{{{max_rl2_p99:.3f}}} \\")
+            else:
+                rows.append(f"{lbl} & {row_body} \\\\")
+    return _tex_wrap("Lccccc", header, rows, fontsize=r"\scriptsize", tabcolsep="1.8pt")
 
 
 def write_tex_tables(tex_dir: Path, tex_tables: dict[str, str]) -> list[Path]:
@@ -1254,7 +1534,7 @@ def main() -> None:
     ap.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
     ap.add_argument("--model-slug", default=DEFAULT_SLUG)
     ap.add_argument("--primary-clock", choices=("2200", "2800"), default="2200")
-    ap.add_argument("--allow-clock-fallback", action="store_true", help="Permit falling back to 2800 MHz if 2200 MHz Stage 1/3 JSON is absent.")
+    ap.add_argument("--allow-clock-fallback", action="store_true", help="Permit falling back to unlocked-boost *_2800mhz.json if 2200 MHz Stage 1/3 JSON is absent.")
     ap.add_argument("--out-tex-dir", type=Path, default=None, help="Write standalone LaTeX table files (table_<id>.tex) into this directory.")
     ap.add_argument("--inject-md", type=Path, default=None, help="Inject auto-generated tables into a Markdown file in place.")
     ap.add_argument("--out-md", type=Path, default=None, help="Optional standalone Markdown preview of all generated tables.")
@@ -1289,7 +1569,14 @@ def main() -> None:
         out_tex_dir = REPO_ROOT / "paper" / "tables"
 
     if out_tex_dir is not None:
-        tex_tables = build_all_tex_tables(primary, llama=llama, mistral=mistral, llama_s6=llama_s6, llama_s7=llama_s7)
+        tex_tables = build_all_tex_tables(
+            primary,
+            llama=llama,
+            mistral=mistral,
+            llama_s6=llama_s6,
+            llama_s7=llama_s7,
+            results_dir=args.results_dir,
+        )
         written = write_tex_tables(out_tex_dir, tex_tables)
         print(f"Wrote {len(written)} LaTeX tables to {out_tex_dir}")
 

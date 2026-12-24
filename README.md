@@ -1,6 +1,6 @@
 # IsoCast: Isometric Cascade Attention
 
-Training-free martingale posterior KV-cache compression and adaptive four-tier paged SM120 CuTeDSL decode for long-context LLMs.
+Training-free coarse-to-fine KV-cache compression (online $Q/K$ scaling, block-64 Hadamard rotation, balanced 32-token clustering, nested 2+2-bit keys, and centered 4-bit values) with adaptive four-tier paged SM120 CuTeDSL decode for long-context LLMs.
 
 - **Paper (PDF, Latest Release):** [Latest Release](../../releases/download/v1.0.3/isocast-v1.0.3.pdf)
 - **Paper (LaTeX):** [paper/main.tex](paper/main.tex)
@@ -10,15 +10,17 @@ Training-free martingale posterior KV-cache compression and adaptive four-tier p
 
 | Path | Description |
 | :--- | :--- |
-| [isometric_cascade_attn.py](isometric_cascade_attn.py) | FP32 reference implementation (causal dual-gauge, phase-coherent clustering, FP8-snapped nested 2+2-bit K / 4-bit V codec, local single-$\varepsilon$ stopping rule) |
+| [isometric_cascade_attn.py](isometric_cascade_attn.py) | FP32 reference implementation (online $Q/K$ channel scaling + block-$H_{64}$ rotation, balanced 32-token clustering, FP8-snapped nested 2+2-bit $K$ / 4-bit $V$ codec, local single-$\varepsilon$ routing) |
 | [isocast_cutedsl.py](isocast_cutedsl.py) | Standalone pure-CuTeDSL SM120 backend (`prmt.b32` register LUT unpack, FP16 Tensor Core MMA, adaptive page-tiled CUDA-graph-capturable paged decode; zero C++/.cu or NVRTC subprocesses) |
 | [paged_isocast_engine.py](paged_isocast_engine.py) | Production paged KV pool, prefix page sharing, chunked prefill, and incremental decode engine |
 | [test_isocast_reference.py](test_isocast_reference.py) | FP8 codebook, byte-accounting, streaming closure, and adversarial stress tests |
 | [test_isocast_cutedsl.py](test_isocast_cutedsl.py) | Pure-CuTeDSL SM120 kernel parity, streaming closure, paged engine, and CUDA-graph verification suite |
 | [test_paged_production.py](test_paged_production.py) | Paged CuTeDSL engine parity, multi-turn chunked prefill, prefix sharing, and CUDA-graph tests |
 | [benchmarks/eval/](benchmarks/eval/) | End-to-end 8-stage evaluation suite (prefill TTFT, multi-layer live accuracy, interleaved paged decode, ablations/occupancy/baselines, free-running NIAH, full-model E2E serving throughput, and extended RULER tasks) |
-| [results/](results/) | Committed raw JSON benchmark outputs (`2200 MHz` primary + `2800 MHz` sensitivity) |
-| [scripts/populate_paper_metrics.py](scripts/populate_paper_metrics.py), [scripts/plot_latest_results.py](scripts/plot_latest_results.py) | Deterministic LaTeX table and figure generators reading directly from `results/*.json` |
+| [benchmarks/lost_token/](benchmarks/lost_token/) | 5-suite adversarial lost-token & exact FP64 per-layer softmax mass audit (dataset builder, tiled FP64 metrics, 17-method IsoCast runner, shard merger, report/plot scripts) |
+| [tests/test_lost_mass_metrics.py](tests/test_lost_mass_metrics.py) | Gate A CPU unit tests for FP64 streaming LSE parity, tail precision, self-comparison invariants, and S5 diff scorer |
+| [results/](results/) | Committed raw JSON benchmark outputs (`2200 MHz` primary + unlocked-boost `*_2800mhz.json` sensitivity) and completed 5-suite Parquet/JSON results under [results/lost_token_study/isocast/](results/lost_token_study/isocast/) |
+| [scripts/populate_paper_metrics.py](scripts/populate_paper_metrics.py), [scripts/plot_latest_results.py](scripts/plot_latest_results.py) | Deterministic LaTeX table and figure generators reading directly from `results/*.json` and `results/lost_token_study/isocast/*/*.parquet` |
 | [paper/](paper/) | LaTeX manuscript (`main.tex`), `references.bib`, `Makefile`, generated `tables/*.tex` and `figures/*.png` |
 
 ## Installation
@@ -52,12 +54,21 @@ python test_paged_production.py
 
 ## Reproducing Paper Tables, Figures, and PDF (No GPU Required)
 
-All 29 data tables under `paper/tables/` and all 18 figures under `paper/figures/` (spanning Qwen3-30B-A3B, Llama-3.1-8B-Instruct, and Mistral-7B-Instruct-v0.3, including single-GPU full-model E2E serving throughput and extended RULER tasks) regenerate deterministically from the committed raw JSON files in [results/](results/):
+All 32 data tables under `paper/tables/` and all 20 figures under `paper/figures/` (spanning Qwen3-30B-A3B, Llama-3.1-8B-Instruct, and Mistral-7B-Instruct-v0.3, including single-GPU full-model E2E serving throughput, extended RULER tasks, and the 5-suite adversarial lost-token & per-layer softmax mass audit) regenerate deterministically from the committed raw JSON/Parquet files in [results/](results/):
 
 ```bash
 python scripts/populate_paper_metrics.py --primary-clock 2200 --out-tex-dir paper/tables
 python scripts/plot_latest_results.py --primary-clock 2200 --out-dir paper/figures
 make -C paper pdf
+```
+
+To reproduce the 5-suite adversarial lost-token study from scratch (dataset build is CPU-only; runners require an SM120 GPU):
+
+```bash
+python benchmarks/lost_token/build_lost_token_suite.py
+python benchmarks/lost_token/run_lost_token_isocast.py --model mistral_7b --trials 12 --resume
+python benchmarks/lost_token/run_lost_token_isocast.py --model llama31_8b --trials 12 --resume
+python benchmarks/lost_token/run_lost_token_isocast.py --model qwen3_30b_a3b --trials 12 --resume
 ```
 
 To build a deterministic release PDF and `SHA256SUMS.txt` under `release/`:

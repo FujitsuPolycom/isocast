@@ -1,0 +1,41 @@
+{
+  "track": "isocast",
+  "model_slug": "llama31_8b",
+  "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+  "smoke": false,
+  "slices": [
+    "S1_MRCR_Crowding",
+    "S2_UUID_Overflow",
+    "S3_GraphWalks_TwoTurn",
+    "S4_NoLiMa_KinkBand",
+    "S5_Chimera_Shift"
+  ],
+  "lengths": [
+    32768,
+    65536,
+    131072
+  ],
+  "trials_per_slice": 12,
+  "methods": [
+    "bf16",
+    "fp8_th",
+    "nvfp4_4o6k",
+    "mw_nvfp4_4o6k",
+    "mw_nvfp4_4o6k_h64",
+    "ic_dense",
+    "ic_acc",
+    "ic_bal",
+    "ic_fast",
+    "ic_maxe_bal",
+    "ic_maxe_fast",
+    "quest_gqa_12",
+    "quest_gqa_25",
+    "multipole_gqa_10",
+    "multipole_gqa_25",
+    "snapkv_30",
+    "h2o_30"
+  ],
+  "n_layer_rows": 117504,
+  "n_trial_rows": 3060,
+  "wall_seconds": 95.87
+}

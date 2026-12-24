@@ -14,14 +14,14 @@
 \arrayrulecolor{rulelight}\midrule[0.5pt]
 \rowcolor{rowwash}\textbf{Full IsoCast (balanced)} & \textbf{70.4} & \textbf{0.1132} & \textbf{1.6920} \\
 \arrayrulecolor{rulefaint}\midrule[0.35pt]
-w/o Dual-Gauge ($\lambda = \mathbf{1}$) & 73.1 & 0.1060 & 1.9089 \\
+w/o Online $Q/K$ Scaling ($\lambda = \mathbf{1}$) & 73.1 & 0.1060 & 1.9089 \\
 w/o Clustering (contiguous 32-tok) & 77.1 & 0.1241 & 1.7146 \\
 w/o Joint $V$ Clustering ($\lambda_v = 0$) & 69.5 & 0.1102 & 2.7782 \\
-w/o Phase Weights ($w_j = 1$) & 70.6 & 0.1131 & 1.7400 \\
-w/o Esscher Debiasing ($\tfrac{1}{2}\sigma^2 = 0$) & 70.2 & 0.1180 & 1.6946 \\
+w/o RoPE Phase Weights ($w_j = 1$) & 70.6 & 0.1131 & 1.7400 \\
+w/o Variance Correction ($\tfrac{1}{2}\sigma^2 = 0$) & 70.2 & 0.1180 & 1.6946 \\
 w/o $W_O$ GQA Weights ($\omega_g = 1$) & 70.3 & 0.1131 & 1.6917 \\
-w/o Monopole Tier (3-tier: Prn/T1/T2) & 98.0 & 0.1082 & 1.6806 \\
-w/o Prune Tier (Mo/T1/T2) & 72.7 & 0.1129 & 1.6932 \\
+w/o Centroid-Only Tier (Prune/T1/T2) & 98.0 & 0.1082 & 1.6806 \\
+w/o Prune Tier (Centroid/T1/T2) & 72.7 & 0.1129 & 1.6932 \\
 \arrayrulecolor{ink}\bottomrule[0.9pt]
 \arrayrulecolor{black}
 \end{tabularx}%
