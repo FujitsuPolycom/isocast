@@ -25,6 +25,7 @@ eval = [
 ]
 plots = [
     "matplotlib>=3.8",
+    "pyarrow>=15.0",
 ]
 all = [
     "isocast[eval,plots]",
