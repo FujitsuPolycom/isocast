@@ -2,7 +2,7 @@
 
 Training-free coarse-to-fine KV-cache compression (online $Q/K$ scaling, block-64 Hadamard rotation, balanced 32-token clustering, nested 2+2-bit keys, and centered 4-bit values) with adaptive four-tier paged SM120 CuTeDSL decode for long-context LLMs.
 
-- **Paper (PDF, Latest Release):** [Latest Release](../../releases/download/v1.0.3/isocast-v1.0.3.pdf)
+- **Paper (PDF, Latest Release):** [Latest Release](../../releases/download/v1.1.1/isocast-v1.1.1.pdf)
 - **Paper (LaTeX):** [paper/main.tex](paper/main.tex)
 - **Kernel ABI & Bit-Packing Spec:** [KERNEL_ABI.md](KERNEL_ABI.md)
 
